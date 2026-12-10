@@ -1,6 +1,7 @@
 ﻿package com.iguiyo.tujian.ui.self
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,13 +100,16 @@ fun MediaScreen(navController: NavHostController) {
                 "idea" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ideas.filter { it.platform == platform }) { i ->
                         Card {
-                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                Row {
-                                    Text(i.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                    Text(i.status, color = when(i.status){"已用"->Color(0xFF2E7D32);"放弃"->Color.Gray;else->Color.Unspecified}.let { Color(it.value.toInt()) })
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Row {
+                                        Text(i.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                        Text(i.status, color = when(i.status){"已用"->Color(0xFF2E7D32);"放弃"->Color.Gray;else->Color.Unspecified}.let { Color(it.value.toInt()) })
+                                    }
+                                    Text("${i.platform} · ${i.genre}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (i.note.isNotBlank()) Text(i.note, style = MaterialTheme.typography.bodySmall)
                                 }
-                                Text("${i.platform} · ${i.genre}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (i.note.isNotBlank()) Text(i.note, style = MaterialTheme.typography.bodySmall)
+                                IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteMediaIdea(i) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                             }
                         }
                     }
@@ -112,15 +117,18 @@ fun MediaScreen(navController: NavHostController) {
                 "video" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(videos.filter { it.platform == platform }) { v ->
                         Card {
-                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                Text(v.title, fontWeight = FontWeight.Bold)
-                                Row {
-                                    Text("▶️ ${v.views}", Modifier.weight(1f))
-                                    Text("👍 ${v.likes}", Modifier.weight(1f))
-                                    Text("⭐ ${v.collects}", Modifier.weight(1f))
-                                    Text("💬 ${v.comments}", Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(v.title, fontWeight = FontWeight.Bold)
+                                    Row {
+                                        Text("▶️ ${v.views}", Modifier.weight(1f))
+                                        Text("👍 ${v.likes}", Modifier.weight(1f))
+                                        Text("⭐ ${v.collects}", Modifier.weight(1f))
+                                        Text("💬 ${v.comments}", Modifier.weight(1f))
+                                    }
+                                    Text(DateUtils.formatDate(v.publishDate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(DateUtils.formatDate(v.publishDate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteMediaVideo(v) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                             }
                         }
                     }
@@ -137,6 +145,7 @@ fun MediaScreen(navController: NavHostController) {
                                 TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertMediaIncome(i.copy(received = !i.received)) } }) {
                                     Text(if (i.received) "已收" else "未收", color = if (i.received) Color(0xFF2E7D32) else Color.Gray)
                                 }
+                                IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteMediaIncome(i) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                             }
                         }
                     }

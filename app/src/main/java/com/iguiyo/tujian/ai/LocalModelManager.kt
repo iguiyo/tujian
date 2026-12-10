@@ -125,10 +125,11 @@ class LocalModelManager(
             throw IllegalStateException("当前安装包未内置 llama.cpp 原生库")
         }
 
-        // ★ 防闪退 1：每次 generate 都 reload → 清 KV cache（包括第一次！）
+        // ★ 防闪退 1：第二次起（有 history）才 reload 清 KV cache
         val loaded = loadedModel
-        if (loaded != null) {
-            Log.i(TAG, "generate: reload engine 清 KV cache")
+        val needReload = turns.size > 2  // 至少 1 轮对话才 reload（user + assistant 各 1 条）
+        if (loaded != null && needReload) {
+            Log.i(TAG, "generate: reload engine 清 KV cache (turns=${turns.size})")
             withContext(Dispatchers.Default) {
                 runCatching { engine.unload() }
                 val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
@@ -141,11 +142,12 @@ class LocalModelManager(
             }
         }
 
-        // ★ 防闪退 2：prompt 严格截断
+        // ★ 防发散：每次 generate 必须让模型知道要从 <|im_start|>assistant\n 开始写
         val prompt = buildPrompt(turns, systemPrompt)
         if (prompt.length > 3500) {
             Log.w(TAG, "generate: prompt ${prompt.length} 字符过长，截断")
         }
+        Log.i(TAG, "generate: prompt=${prompt.length}char")
 
         val params = GenParams(
             maxTokens = settings.localMaxTokens.coerceAtMost(384),
@@ -188,8 +190,8 @@ class LocalModelManager(
         val recent = turns.takeLast(6)
         val sb = StringBuilder()
         val system = systemPrompt.ifBlank {
-            "你是本地中文助手，简洁回答。"
-        }.take(80)  // 系统 prompt 也截断！
+            "你是一个中文助手。必须使用简体中文回答，简洁、准确、友好。禁止输出韩文、日文或其他语言。回答要有条理。"
+        }
 
         sb.append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
         recent.forEach { turn ->
