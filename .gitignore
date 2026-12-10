@@ -19,3 +19,6 @@ build_log_*.txt
 /app/src/main/cpp/llama.cpp/
 /app/src/main/cpp/build/
 
+# 本地构建 APK 目录
+/release/
+
