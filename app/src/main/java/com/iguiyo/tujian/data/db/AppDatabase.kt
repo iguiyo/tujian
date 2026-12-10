@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.iguiyo.tujian.data.db.dao.AiDao
 import com.iguiyo.tujian.data.db.dao.CategoryDao
 import com.iguiyo.tujian.data.db.dao.CategoryRecordDao
@@ -15,6 +16,9 @@ import com.iguiyo.tujian.data.db.dao.SelfDao
 import com.iguiyo.tujian.data.db.dao.SettingsDao
 import com.iguiyo.tujian.data.db.dao.TemplateFieldDao
 import com.iguiyo.tujian.data.db.entity.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @Database(
     entities = [
@@ -65,6 +69,33 @@ abstract class AppDatabase : RoomDatabase() {
 
         @Volatile
         private var instance: AppDatabase? = null
+
+        private val PRESET_GAMES = listOf(
+            "三角洲行动" to "🎯",
+            "永劫无间" to "⚔️",
+            "王者荣耀" to "👑",
+            "第五人格" to "🎭",
+            "燕云十六声" to "🏯"
+        )
+
+        private val seedCallback = object : RoomDatabase.Callback() {
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                super.onOpen(db)
+                // ★ DB 真正打开后 seed 预置游戏（只在还没有同名时才插）
+                instance?.let { dbInstance ->
+                    CoroutineScope(Dispatchers.IO).launch {
+                        val dao = dbInstance.selfDao()
+                        try {
+                            val existing = dao.gamesWithoutFlow()
+                            val existingNames = existing.map { it.name }.toSet()
+                            PRESET_GAMES.filter { it.first !in existingNames }.forEach { (name, emoji) ->
+                                dao.upsertGame(GameItem(name = name, emoji = emoji))
+                            }
+                        } catch (_: Exception) { /* ignore */ }
+                    }
+                }
+            }
+        }
 
         private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -196,19 +227,8 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                // ★ 去重迁移：把 self_game 表里同名的保留最新一条
-                // 先造临时表 → 保留每个 name 的最小 id → 删重复
-                db.execSQL("""
-                    DELETE FROM self_game WHERE id NOT IN (
-                        SELECT MIN(id) FROM self_game GROUP BY name
-                    )
-                """)
-                // 其他 self 表也去重（按自然键）
-                db.execSQL("""
-                    DELETE FROM self_consult_client WHERE id NOT IN (
-                        SELECT MIN(id) FROM self_consult_client GROUP BY name
-                    )
-                """)
+                db.execSQL("DELETE FROM self_game WHERE id NOT IN (SELECT MIN(id) FROM self_game GROUP BY name)")
+                db.execSQL("DELETE FROM self_consult_client WHERE id NOT IN (SELECT MIN(id) FROM self_consult_client GROUP BY name)")
             }
         }
 
@@ -220,7 +240,8 @@ abstract class AppDatabase : RoomDatabase() {
                     NAME
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                    .fallbackToDestructiveMigration()  // 允许破坏性迁移（避免旧版崩溃）
+                    .addCallback(seedCallback)
+                    .fallbackToDestructiveMigration()
                     .build()
                     .also { instance = it }
             }

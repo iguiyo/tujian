@@ -89,6 +89,8 @@ interface SelfDao {
     // ===== 游戏 =====
     @Query("SELECT * FROM self_game ORDER BY createdAt DESC")
     fun games(): Flow<List<GameItem>>
+    @Query("SELECT * FROM self_game")
+    suspend fun gamesWithoutFlow(): List<GameItem>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGame(g: GameItem): Long
     @Delete suspend fun deleteGame(g: GameItem)

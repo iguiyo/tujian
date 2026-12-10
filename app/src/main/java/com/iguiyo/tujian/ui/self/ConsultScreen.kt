@@ -137,10 +137,14 @@ fun ConsultScreen(navController: NavHostController) {
 
     if (showAdd) ConsultAddDialog(tab, clients, projects, { showAdd = false }) { item ->
         scope.launch {
-            when (item) {
-                is ConsultClient -> AppGraph.database.selfDao().upsertConsultClient(item)
-                is ConsultProject -> AppGraph.database.selfDao().upsertConsultProject(item)
-                is ConsultIncome -> AppGraph.database.selfDao().upsertConsultIncome(item)
+            try {
+                when (item) {
+                    is ConsultClient -> AppGraph.database.selfDao().upsertConsultClient(item)
+                    is ConsultProject -> AppGraph.database.selfDao().upsertConsultProject(item)
+                    is ConsultIncome -> AppGraph.database.selfDao().upsertConsultIncome(item)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("Consult", "upsert failed", e)
             }
         }; showAdd = false
     }

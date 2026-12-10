@@ -1,4 +1,4 @@
-﻿package com.iguiyo.tujian.ui.self
+package com.iguiyo.tujian.ui.self
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,14 +44,6 @@ import com.iguiyo.tujian.data.db.entity.GameRecord
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
-private val PRESET_GAMES = listOf(
-    "三角洲行动" to "🎯",
-    "永劫无间" to "⚔️",
-    "王者荣耀" to "👑",
-    "第五人格" to "🎭",
-    "燕云十六声" to "🏯"
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameScreen(navController: NavHostController) {
@@ -60,23 +51,6 @@ fun GameScreen(navController: NavHostController) {
     val games by AppGraph.database.selfDao().games().collectAsStateWithLifecycle(initialValue = emptyList())
     var showAddGame by remember { mutableStateOf(false) }
     var showAddRecord by remember { mutableStateOf<Long?>(null) }
-    var seeded by remember { mutableStateOf(false) }
-
-    // ★ 预置游戏初始化（仅在确认 DB 没数据时执行一次）
-    // 用 seeded state 防止 LaunchedEffect Unit 每次 recomposition 都触发
-    LaunchedEffect(games, seeded) {
-        if (!seeded) {
-            // 真正检查 DB 是否有预置名（防止 initialValue emptyList 导致误判）
-            val existingNames = games.map { it.name }.toSet()
-            val needInsert = PRESET_GAMES.filter { it.first !in existingNames }
-            if (needInsert.isNotEmpty()) {
-                needInsert.forEach { (name, emoji) ->
-                    AppGraph.database.selfDao().upsertGame(GameItem(name = name, emoji = emoji))
-                }
-            }
-            seeded = true
-        }
-    }
 
     // 本周时长
     val weekStart = DateUtils.startOfWeek(DateUtils.startOfToday())
@@ -121,7 +95,6 @@ fun GameScreen(navController: NavHostController) {
                                 IconButton(onClick = { showAddRecord = game.id }) { Icon(Icons.Filled.Add, contentDescription = "加记录") }
                                 IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteGame(game) } }) { Icon(Icons.Filled.Delete, contentDescription = null) }
                             }
-                            // 简单条形
                             androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(4.dp).background(androidx.compose.ui.graphics.Color.LightGray, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) {
                                 androidx.compose.foundation.layout.Box(
                                     Modifier.fillMaxWidth((pct.coerceIn(0.0, 100.0) / 100.0).toFloat()).height(4.dp)
@@ -146,8 +119,8 @@ fun GameScreen(navController: NavHostController) {
     var emoji by remember { mutableStateOf("🎮") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("添加游戏") },
         text = { Column {
-            OutlinedTextField(emoji, { emoji = it }, label = { Text("Emoji") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(name, { name = it }, label = { Text("游戏名") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = emoji, onValueChange = { emoji = it }, label = { Text("Emoji") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("游戏名") }, modifier = Modifier.fillMaxWidth())
         } },
         confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onSave(GameItem(name = name, emoji = emoji)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
@@ -158,8 +131,8 @@ fun GameScreen(navController: NavHostController) {
     var note by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("添加游玩记录") },
         text = { Column {
-            OutlinedTextField(duration, { duration = it }, label = { Text("时长（分钟）") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(note, { note = it }, label = { Text("备注（段位/结果等）") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("时长（分钟）") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注（段位/结果等）") }, modifier = Modifier.fillMaxWidth())
         } },
         confirmButton = { TextButton(onClick = {
             onSave(GameRecord(gameId = gameId, date = DateUtils.startOfToday(), durationMin = duration.toIntOrNull() ?: 0, note = note))
