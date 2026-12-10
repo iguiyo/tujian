@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
         GameItem::class,
         GameRecord::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -234,8 +234,6 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                // ★ ConsultProject 去掉外键约束，clientId(Long) → clientName(String)
-                // 先查旧表里 clientId 对应的客户名，重建表
                 db.execSQL("ALTER TABLE self_consult_project RENAME TO _consult_project_old")
                 db.execSQL("""
                     CREATE TABLE self_consult_project (
@@ -247,7 +245,6 @@ abstract class AppDatabase : RoomDatabase() {
                         createdAt INTEGER NOT NULL)
                 """)
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_self_consult_project_clientName ON self_consult_project(clientName)")
-                // 从旧表迁移：通过 clientId JOIN 客户表拿到名字
                 db.execSQL("""
                     INSERT INTO self_consult_project (id, clientName, name, amount, status, createdAt)
                     SELECT op.id, COALESCE(c.name, '') as clientName, op.name, op.amount, op.status, op.createdAt
@@ -258,6 +255,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // ★ 迁移旧的激进参数 → 保守防发散
+                // 本地参数
+                db.execSQL("UPDATE app_settings SET local_context_size = 1024 WHERE local_context_size > 1024")
+                db.execSQL("UPDATE app_settings SET local_temperature = 0.5 WHERE local_temperature > 0.5")
+                db.execSQL("UPDATE app_settings SET local_top_p = 0.85 WHERE local_top_p > 0.85")
+                db.execSQL("UPDATE app_settings SET local_top_k = 20 WHERE local_top_k > 20")
+                db.execSQL("UPDATE app_settings SET local_max_tokens = 256 WHERE local_max_tokens > 256")
+                // 云端参数
+                db.execSQL("UPDATE cloud_ai_config SET temperature = 0.5 WHERE temperature > 0.5")
+                db.execSQL("UPDATE cloud_ai_config SET top_p = 0.85 WHERE top_p > 0.85")
+                db.execSQL("UPDATE cloud_ai_config SET max_tokens = 512 WHERE max_tokens > 512")
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -265,7 +278,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .addCallback(seedCallback)
                     .fallbackToDestructiveMigration()
                     .build()
