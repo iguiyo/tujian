@@ -13,6 +13,8 @@ data class PlanGoal(
     val name: String,
     /** Emoji 图标 */
     val icon: String = "\uD83C\uDFAF",
+    /** self 模块归属：plan/fitness/diet/dev/media/game/consult */
+    val selfModule: String = "plan",
     /** 标签颜色 ARGB */
     val color: Long = 0xFF2F5D50,
     val category: String = "",

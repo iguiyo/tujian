@@ -35,14 +35,12 @@ import com.iguiyo.tujian.ui.gallery.CategoryDetailScreen
 import com.iguiyo.tujian.ui.gallery.FieldConfigScreen
 import com.iguiyo.tujian.ui.gallery.GalleryScreen
 import com.iguiyo.tujian.ui.gallery.RecordEditScreen
-import com.iguiyo.tujian.ui.plan.PlanDetailScreen
-import com.iguiyo.tujian.ui.plan.PlanScreen
-import com.iguiyo.tujian.ui.plan.SelfHomeScreen
+import com.iguiyo.tujian.ui.plan.*
 import com.iguiyo.tujian.ui.profile.AboutScreen
 import com.iguiyo.tujian.ui.profile.AiSettingsScreen
 import com.iguiyo.tujian.ui.profile.BackupScreen
 import com.iguiyo.tujian.ui.profile.MediaSettingsScreen
-import com.iguiyo.tujian.ui.profile.ProfileScreen
+import com.iguiyo.tujian.ui.profile.SettingsScreen
 import com.iguiyo.tujian.ui.profile.StorageCleanScreen
 import com.iguiyo.tujian.ui.profile.ThemeScreen
 import com.iguiyo.tujian.ui.theme.TujianTheme
@@ -53,7 +51,7 @@ private val tabs = listOf(
     TabItem(Routes.GALLERY, "图鉴", Icons.Filled.Home),
     TabItem(Routes.SELF, "self", Icons.Filled.Person),
     TabItem(Routes.AI, "AI", Icons.Filled.Star),
-    TabItem(Routes.PROFILE, "我的", Icons.Filled.Settings)
+    TabItem(Routes.SETTINGS, "设置", Icons.Filled.Settings)
 )
 
 @Composable
@@ -98,7 +96,16 @@ fun AppRoot() {
                 composable(Routes.GALLERY) { GalleryScreen(navController) }
                 composable(Routes.SELF) { SelfHomeScreen(navController) }
                 composable(Routes.AI) { AiHomeScreen(navController) }
-                composable(Routes.PROFILE) { ProfileScreen(navController) }
+                composable(Routes.SETTINGS) { SettingsScreen(navController) }
+
+                // self 二级模块
+                composable(Routes.SELF_PLAN) { SelfModuleScreen(navController, "plan") }
+                composable(Routes.SELF_FITNESS) { SelfModuleScreen(navController, "fitness") }
+                composable(Routes.SELF_DIET) { SelfModuleScreen(navController, "diet") }
+                composable(Routes.SELF_DEV) { SelfModuleScreen(navController, "dev") }
+                composable(Routes.SELF_MEDIA) { SelfModuleScreen(navController, "media") }
+                composable(Routes.SELF_GAME) { SelfModuleScreen(navController, "game") }
+                composable(Routes.SELF_CONSULT) { SelfModuleScreen(navController, "consult") }
 
                 composable(Routes.GALLERY_DETAIL) { entry ->
                     val categoryId = entry.arguments?.getString("categoryId")?.toLongOrNull() ?: 0L

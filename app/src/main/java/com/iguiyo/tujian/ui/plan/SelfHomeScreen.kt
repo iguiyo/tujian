@@ -1,5 +1,6 @@
 package com.iguiyo.tujian.ui.plan
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,21 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +45,21 @@ import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 import java.time.LocalTime
+
+private data class SelfModule(
+    val key: String, val emoji: String, val name: String, val desc: String, val color: Color
+)
+
+private val MODULES = listOf(
+    SelfModule("plan",    "📋", "今日计划", "每日任务追踪",    Color(0xFF2F5D50)),
+    SelfModule("fitness", "🏃", "健身打卡", "跑步/力量/拉伸",  Color(0xFFE53935)),
+    SelfModule("diet",    "🍚", "饮食计划", "早/午/晚/加餐",   Color(0xFFFB8C00)),
+    SelfModule("dev",     "💻", "开发工作", "项目 + 任务",     Color(0xFF1E88E5)),
+    SelfModule("media",   "🎬", "自媒体",   "选题/发布/收益",   Color(0xFF8E24AA)),
+    SelfModule("consult", "🤝", "咨询工作", "客户/收入",       Color(0xFF00897B)),
+    SelfModule("game",    "🎮", "游戏娱乐", "游戏/时长/记录",   Color(0xFF6D4C41)),
+    SelfModule("gallery", "🏠", "图鉴总览", "分类媒体记录",     Color(0xFF3949AB))
+)
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -77,32 +88,46 @@ fun SelfHomeScreen(navController: NavHostController) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // ===== 模块入口 =====
             item {
-                ModuleGrid(navController)
+                Column {
+                    Text("self 模块", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MODULES.forEach { m ->
+                            ModuleCard(m, plans.filter { it.selfModule == m.key }.size) {
+                                when (m.key) {
+                                    "plan" -> navController.navigate(Routes.SELF_PLAN)
+                                    "fitness" -> navController.navigate(Routes.SELF_FITNESS)
+                                    "diet" -> navController.navigate(Routes.SELF_DIET)
+                                    "dev" -> navController.navigate(Routes.SELF_DEV)
+                                    "media" -> navController.navigate(Routes.SELF_MEDIA)
+                                    "consult" -> navController.navigate(Routes.SELF_CONSULT)
+                                    "game" -> navController.navigate(Routes.SELF_GAME)
+                                    "gallery" -> navController.navigate(Routes.GALLERY)
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
-            // ===== 今日计划（数值打卡）=====
             item {
-                Section(title = "📋 今日计划") {
-                    if (plans.isEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("还没有计划", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.size(8.dp))
-                            TextButton(onClick = { navController.navigate(Routes.PLAN_DETAIL.replace("{planId}", "0")) }) {
-                                Text("➕ 添加第一个计划")
-                            }
+                Section(title = "📋 今日计划快速打卡") {
+                    val modulePlans = plans.filter { it.selfModule == "plan" }
+                    if (modulePlans.isEmpty()) {
+                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("还没有今日计划", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
                         Column {
-                            plans.forEach { plan ->
-                                PlanTodayRow(
+                            modulePlans.forEach { plan ->
+                                PlanQuickRow(
                                     plan = plan,
-                                    onClick = { navController.navigate(Routes.planDetail(plan.id)) },
-                                    onQuickCheck = {
+                                    onCheck = {
                                         scope.launch {
                                             AppGraph.planRepository.addCheckIn(
                                                 PlanCheckIn(
@@ -112,7 +137,8 @@ fun SelfHomeScreen(navController: NavHostController) {
                                                 )
                                             )
                                         }
-                                    }
+                                    },
+                                    onClick = { navController.navigate(Routes.planDetail(plan.id)) }
                                 )
                                 Spacer(Modifier.height(6.dp))
                             }
@@ -121,53 +147,30 @@ fun SelfHomeScreen(navController: NavHostController) {
                 }
             }
 
-            // ===== 今日统计 =====
             item {
                 Section(title = "📊 今日统计") {
-                    val today = DateUtils.startOfToday()
-                    var summary by remember { mutableStateOf("") }
+                    var summary by remember { mutableStateOf(listOf<String>()) }
                     LaunchedEffect(plans) {
-                        if (plans.isNotEmpty()) {
-                            val parts = mutableListOf<String>()
-                            plans.forEach { plan ->
-                                val sum = AppGraph.planRepository.todaySum(plan.id)
-                                if (sum >= plan.targetValue) parts.add("✅ ${plan.name} ${sum}${plan.unit}")
-                                else if (sum > 0) parts.add("⏳ ${plan.name} ${sum}/${plan.targetValue}${plan.unit}")
+                        val lines = mutableListOf<String>()
+                        val today = DateUtils.startOfToday()
+                        MODULES.forEach { m ->
+                            val mPlans = plans.filter { it.selfModule == m.key }
+                            if (mPlans.isNotEmpty()) {
+                                val done = mutableListOf<String>()
+                                val pending = mutableListOf<String>()
+                                mPlans.forEach { plan ->
+                                    val sum = AppGraph.planRepository.todaySum(plan.id)
+                                    if (sum >= plan.targetValue) done.add(plan.name)
+                                    else if (sum > 0) pending.add("${plan.name} ${sum}/${plan.targetValue}${plan.unit}")
+                                }
+                                if (done.isNotEmpty()) lines.add("✅ ${m.emoji} ${m.name}: ${done.joinToString(", ")}")
+                                if (pending.isNotEmpty()) lines.add("⏳ ${m.emoji} ${m.name}: ${pending.joinToString(", ")}")
                             }
-                            summary = if (parts.isEmpty()) "今天还没有打卡记录哦" else parts.joinToString("\n")
-                        } else {
-                            summary = "今天还没有打卡记录哦"
                         }
+                        summary = if (lines.isEmpty()) listOf("今天还没有打卡记录哦") else lines
                     }
-                    Text(summary.ifBlank { "今天还没有打卡记录哦" }, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-
-            // ===== 快捷入口 =====
-            item {
-                Section(title = "🎯 快捷入口") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        QuickEntryCard(
-                            emoji = "🏃",
-                            title = "健身打卡",
-                            onClick = { navController.navigate(Routes.planDetail(plans.firstOrNull()?.id ?: 0L)) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickEntryCard(
-                            emoji = "🏠",
-                            title = "图鉴",
-                            onClick = { navController.navigate(Routes.GALLERY) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickEntryCard(
-                            emoji = "🤖",
-                            title = "AI 对话",
-                            onClick = { navController.navigate(Routes.AI) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    Column {
+                        summary.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }
@@ -178,12 +181,36 @@ fun SelfHomeScreen(navController: NavHostController) {
 }
 
 @Composable
+private fun ModuleCard(m: SelfModule, planCount: Int, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(100.dp),
+        colors = CardDefaults.cardColors(containerColor = m.color.copy(alpha = 0.15f))
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(m.emoji, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.size(6.dp))
+                Text(m.name, fontWeight = FontWeight.SemiBold, color = m.color)
+            }
+            Column {
+                Text(m.desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (planCount > 0) {
+                    Text("$planCount 个目标", style = MaterialTheme.typography.labelSmall, color = m.color)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -193,47 +220,9 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ModuleGrid(navController: NavHostController) {
-    val entries = listOf(
-        "📋 计划" to { navController.navigate(Routes.PLAN_DETAIL.replace("{planId}", "0")) },
-        "🏠 图鉴" to { navController.navigate(Routes.GALLERY) },
-        "🤖 AI" to { navController.navigate(Routes.AI) },
-        "💻 开发" to { navController.navigate(Routes.PROFILE) },
-        "🎮 游戏" to { navController.navigate(Routes.PROFILE) },
-        "🏃 健身" to { navController.navigate(Routes.PLAN_DETAIL.replace("{planId}", "0")) },
-        "🍚 饮食" to { navController.navigate(Routes.PROFILE) },
-        "⚙️ 设置" to { navController.navigate(Routes.PROFILE) }
-    )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        entries.forEach { (label, onClick) ->
-            FilterChip(selected = false, onClick = onClick, label = { Text(label) })
-        }
-    }
-}
-
-@Composable
-private fun QuickEntryCard(emoji: String, title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(onClick = onClick, modifier = modifier) {
-        Column(Modifier.padding(12.dp)) {
-            Text(emoji, style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.size(4.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
-        }
-    }
-}
-
-@Composable
-private fun PlanTodayRow(plan: PlanGoal, onClick: () -> Unit, onQuickCheck: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+private fun PlanQuickRow(plan: PlanGoal, onCheck: () -> Unit, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -248,7 +237,7 @@ private fun PlanTodayRow(plan: PlanGoal, onClick: () -> Unit, onQuickCheck: () -
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = { onQuickCheck() }) {
+            IconButton(onClick = onCheck) {
                 Icon(Icons.Filled.Add, contentDescription = "打卡")
             }
         }

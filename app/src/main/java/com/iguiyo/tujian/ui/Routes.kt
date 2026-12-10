@@ -4,9 +4,9 @@ package com.iguiyo.tujian.ui
 object Routes {
     // 底部 Tab
     const val GALLERY = "gallery"
-    const val SELF = "self"       // self 首页（整合计划/健身/开发等）
+    const val SELF = "self"
     const val AI = "ai"
-    const val PROFILE = "profile"
+    const val SETTINGS = "settings"
 
     // 图鉴
     const val GALLERY_DETAIL = "gallery/detail/{categoryId}"
@@ -17,14 +17,24 @@ object Routes {
     fun galleryFields(id: Long) = "gallery/fields/$id"
     fun recordEdit(categoryId: Long, recordId: Long) = "gallery/record/$categoryId/$recordId"
 
-    // self → 计划模块（保留原有数值打卡功能）
-    const val PLAN_LIST = "self/plan"
+    // self 二级模块
+    const val SELF_PLAN = "self/plan"
+    const val SELF_FITNESS = "self/fitness"
+    const val SELF_DIET = "self/diet"
+    const val SELF_DEV = "self/dev"
+    const val SELF_MEDIA = "self/media"
+    const val SELF_GAME = "self/game"
+    const val SELF_CONSULT = "self/consult"
     const val PLAN_DETAIL = "self/plan/detail/{planId}"
-    const val PLAN_EDIT = "self/plan/edit"
 
-    fun planList() = "self/plan"
+    fun selfPlan() = SELF_PLAN
+    fun selfFitness() = SELF_FITNESS
+    fun selfDiet() = SELF_DIET
+    fun selfDev() = SELF_DEV
+    fun selfMedia() = SELF_MEDIA
+    fun selfGame() = SELF_GAME
+    fun selfConsult() = SELF_CONSULT
     fun planDetail(id: Long) = "self/plan/detail/$id"
-    fun planEdit() = "self/plan/edit"
 
     // AI
     const val AI_CHAT = "ai/chat/{sessionId}"
@@ -34,11 +44,11 @@ object Routes {
 
     fun aiChat(sessionId: Long) = "ai/chat/$sessionId"
 
-    // 我的
-    const val THEME = "profile/theme"
-    const val AI_SETTINGS = "profile/ai-settings"
-    const val MEDIA_SETTINGS = "profile/media-settings"
-    const val STORAGE_CLEAN = "profile/storage"
-    const val BACKUP = "profile/backup"
-    const val ABOUT = "profile/about"
+    // 设置
+    const val THEME = "settings/theme"
+    const val AI_SETTINGS = "settings/ai-settings"
+    const val MEDIA_SETTINGS = "settings/media-settings"
+    const val STORAGE_CLEAN = "settings/storage"
+    const val BACKUP = "settings/backup"
+    const val ABOUT = "settings/about"
 }
