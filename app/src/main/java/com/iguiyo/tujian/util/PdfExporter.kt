@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
+import com.iguiyo.tujian.data.db.entity.CategoryRecord
 import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
 import java.io.File
@@ -38,7 +39,47 @@ object PdfExporter {
     private const val MARGIN_BOTTOM = 50f
 
     fun export(context: Context, plan: PlanGoal, records: List<PlanCheckIn>): File {
-        val file = buildPdf(context, plan, records)
+        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
+        val safeName = plan.name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
+        val file = File(exportDir, "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.pdf")
+
+        val pdf = PdfDocument()
+        val header = listOf("日期", "数值", "单位", "备注")
+        val rows = records.sortedBy { it.checkDate }.map { check ->
+            listOf(
+                DateUtils.format(check.checkDate),
+                formatValue(check.value),
+                plan.unit,
+                check.note.ifBlank { "-" }
+            )
+        }
+        drawTable(pdf, "${plan.icon} ${plan.name} 打卡记录", header, rows, intArrayOf(120, 70, 55, 270))
+        FileOutputStream(file).use { pdf.writeTo(it) }
+        pdf.close()
+        return file
+    }
+
+    /** 图鉴栏目导出 PDF */
+    fun exportGallery(context: Context, categoryName: String, records: List<CategoryRecord>): File {
+        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
+        val safeName = categoryName.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
+        val file = File(exportDir, "gallery_${System.currentTimeMillis()}_${safeName}.pdf")
+
+        val pdf = PdfDocument()
+        val header = listOf("日期", "主字段", "品质", "媒体", "备注")
+        val rows = records.sortedBy { it.recordDate }.map { rec ->
+            listOf(
+                DateUtils.format(rec.recordDate),
+                rec.values.list.firstOrNull()?.text ?: "-",
+                rec.values.list.mapNotNull { it.qualityLabel }.joinToString(" / ").ifBlank { "-" },
+                if (rec.values.list.sumOf { it.mediaPaths.size } > 0) "${rec.values.list.sumOf { it.mediaPaths.size }} 个文件" else "-",
+                rec.note.ifBlank { "-" }
+            )
+        }
+        // 5 列表宽：日期 100 + 主字段 140 + 品质 80 + 媒体 75 + 备注 120 = 515
+        drawTable(pdf, "图鉴 · $categoryName · 记录", header, rows, intArrayOf(100, 140, 80, 75, 120))
+        FileOutputStream(file).use { pdf.writeTo(it) }
+        pdf.close()
         return file
     }
 
@@ -56,33 +97,19 @@ object PdfExporter {
         }.onFailure { android.widget.Toast.makeText(context, "导出失败：${it.message}", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
-    private fun buildPdf(context: Context, plan: PlanGoal, records: List<PlanCheckIn>): File {
-        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
-        val safeName = plan.name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
-        val file = File(exportDir, "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.pdf")
-
-        val pdf = PdfDocument()
-        val header = listOf("日期", "数值", "单位", "备注")
-        val rows = records.sortedBy { it.checkDate }.map { check ->
-            listOf(
-                DateUtils.format(check.checkDate),
-                formatValue(check.value),
-                plan.unit,
-                check.note.ifBlank { "-" }
-            )
-        }
-
-        val columnWidths = intArrayOf(120, 70, 55, 270) // 总和 = 515 = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT
-        val colCount = header.size
-
-        // 表格宽度校验
-        val totalColWidth = columnWidths.sum()
+    private fun drawTable(
+        pdf: PdfDocument,
+        title: String,
+        header: List<String>,
+        rows: List<List<String>>,
+        columnWidths: IntArray
+    ) {
         val usableWidth = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT
-        require(totalColWidth == usableWidth.toInt()) {
-            "列宽总和 $totalColWidth != 可用宽度 ${usableWidth.toInt()}"
+        val colCount = header.size
+        require(columnWidths.sum() == usableWidth.toInt()) {
+            "列宽总和 ${columnWidths.sum()} != 可用宽度 ${usableWidth.toInt()}"
         }
 
-        // 画笔
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 11f
@@ -114,13 +141,9 @@ object PdfExporter {
         val altRowBgPaint = Paint().apply { color = Color.parseColor("#F5F0FA") }
 
         val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
-
         var page = pdf.startPage(pageInfo)
         var canvas: Canvas = page.canvas
         var currentY = MARGIN_TOP
-
-        // 绘制标题（每页开头都要重画标题？这里只在第一页画一次，然后画表头）
-        val title = "${plan.icon} ${plan.name} 打卡记录"
 
         fun newPage() {
             pdf.finishPage(page)
@@ -133,23 +156,15 @@ object PdfExporter {
             return currentY + requiredHeight > PAGE_HEIGHT - MARGIN_BOTTOM
         }
 
-        // ===== 封面标题 =====
         canvas.drawText(title, MARGIN_LEFT, currentY, titlePaint)
         currentY += 26f
         val subtitle = "共 ${rows.size} 条记录 · 生成时间 ${DateUtils.formatDateTime(System.currentTimeMillis())}"
         canvas.drawText(subtitle, MARGIN_LEFT, currentY, subtitlePaint)
         currentY += 22f
 
-        // ===== 表头 =====
         val headerRowHeight = 28f
         if (needPageBreak(headerRowHeight)) newPage()
-        // 表头背景
-        canvas.drawRect(
-            MARGIN_LEFT, currentY,
-            MARGIN_LEFT + usableWidth, currentY + headerRowHeight,
-            headerBgPaint
-        )
-        // 表头文字
+        canvas.drawRect(MARGIN_LEFT, currentY, MARGIN_LEFT + usableWidth, currentY + headerRowHeight, headerBgPaint)
         var x = MARGIN_LEFT
         for (i in 0 until colCount) {
             canvas.drawText(header[i], x + 5f, currentY + 19f, headerPaint)
@@ -157,10 +172,8 @@ object PdfExporter {
         }
         currentY += headerRowHeight
 
-        // ===== 数据行 =====
-        val maxCellLines = 4 // 每个单元格最多自动换 4 行，超出用 ... 截断
+        val maxCellLines = 4
         for ((rowIndex, row) in rows.withIndex()) {
-            // 测量本行实际高度（考虑自动换行）
             val rowHeights = IntArray(colCount)
             val lineBreaks = Array(colCount) { emptyList<String>() }
             for (c in 0 until colCount) {
@@ -176,13 +189,8 @@ object PdfExporter {
             val rowHeight = rowHeights.max() * lineHeightPx + 10f
 
             if (needPageBreak(rowHeight + 10f)) {
-                // 换页后重画表头
                 newPage()
-                canvas.drawRect(
-                    MARGIN_LEFT, currentY,
-                    MARGIN_LEFT + usableWidth, currentY + headerRowHeight,
-                    headerBgPaint
-                )
+                canvas.drawRect(MARGIN_LEFT, currentY, MARGIN_LEFT + usableWidth, currentY + headerRowHeight, headerBgPaint)
                 var hx = MARGIN_LEFT
                 for (i in 0 until colCount) {
                     canvas.drawText(header[i], hx + 5f, currentY + 19f, headerPaint)
@@ -191,16 +199,10 @@ object PdfExporter {
                 currentY += headerRowHeight
             }
 
-            // 交替行背景
             if (rowIndex % 2 == 1) {
-                canvas.drawRect(
-                    MARGIN_LEFT, currentY,
-                    MARGIN_LEFT + usableWidth, currentY + rowHeight,
-                    altRowBgPaint
-                )
+                canvas.drawRect(MARGIN_LEFT, currentY, MARGIN_LEFT + usableWidth, currentY + rowHeight, altRowBgPaint)
             }
 
-            // 绘制单元格文字
             x = MARGIN_LEFT
             for (c in 0 until colCount) {
                 val textY = currentY + 14f
@@ -211,26 +213,18 @@ object PdfExporter {
                 x += columnWidths[c]
             }
 
-            // 绘制边框
             val prevY = currentY
             val bottomY = currentY + rowHeight
-            // 横线（本行底）
             canvas.drawLine(MARGIN_LEFT, bottomY, MARGIN_LEFT + usableWidth, bottomY, borderPaint)
-            // 竖线
             var vx = MARGIN_LEFT
             for (c in 0..colCount) {
                 canvas.drawLine(vx, prevY, vx, bottomY, borderPaint)
                 if (c < colCount) vx += columnWidths[c]
             }
-
             currentY += rowHeight
         }
 
         pdf.finishPage(page)
-        pdf.writeTo(FileOutputStream(file))
-        pdf.close()
-
-        return file
     }
 
     /** 根据可用宽度把一行文本拆成多行中文（按字符贪心切分） */

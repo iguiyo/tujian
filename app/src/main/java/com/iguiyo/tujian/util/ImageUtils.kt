@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
@@ -127,9 +128,15 @@ object ImageUtils {
         }.getOrNull()
     }
 
-    /** 缩略图（带磁盘缓存），用于列表快速展示 */
+    /** 缩略图（带磁盘缓存），用于列表快速展示
+     *  - 图片：BitmapFactory 采样解码
+     *  - 视频：MediaMetadataRetriever 抽首帧（旧数据没存封面的兜底）
+     */
     fun thumbnail(context: Context, relativePath: String?, maxDim: Int = 480): Bitmap? {
         if (relativePath.isNullOrBlank()) return null
+        val sourceFile = FileUtils.resolve(context, relativePath)
+        if (!sourceFile.exists()) return null
+
         val cacheDir = File(context.cacheDir, "thumbs")
         if (!cacheDir.exists()) cacheDir.mkdirs()
         val key = Integer.toHexString(relativePath.hashCode()) + "_$maxDim.jpg"
@@ -137,10 +144,28 @@ object ImageUtils {
         if (cacheFile.exists()) {
             BitmapFactory.decodeFile(cacheFile.absolutePath)?.let { return it }
         }
-        val source = decodeSampled(FileUtils.resolve(context, relativePath), maxDim) ?: return null
-        val scaled = scaleDown(source, maxDim)
+
+        val source = decodeSampled(sourceFile, maxDim)
+            ?: if (isVideo(relativePath)) extractVideoFrame(sourceFile) else null
+            ?: return null
+        val scaled = scaleDown(source!!, maxDim)
         saveJpeg(cacheFile, scaled, 80)
         return scaled
+    }
+
+    private fun isVideo(path: String): Boolean {
+        val ext = path.substringAfterLast('.', "").lowercase()
+        return ext in listOf("mp4", "mov", "3gp", "mkv", "avi", "flv", "webm", "m4v")
+    }
+
+    private fun extractVideoFrame(file: File): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return runCatching {
+            retriever.setDataSource(file.absolutePath)
+            retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        }.also {
+            runCatching { retriever.release() }
+        }.getOrNull()
     }
 
     fun clearThumbnailCache(context: Context) {

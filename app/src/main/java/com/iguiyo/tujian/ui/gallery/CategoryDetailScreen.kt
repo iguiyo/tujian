@@ -1,7 +1,10 @@
 package com.iguiyo.tujian.ui.gallery
 
 import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +23,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +55,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +80,7 @@ import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.LocalImage
 import com.iguiyo.tujian.ui.components.MiniLineChart
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +96,7 @@ fun CategoryDetailScreen(
     categoryId: Long,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val category by AppGraph.galleryRepository.category(categoryId)
         .collectAsStateWithLifecycle(initialValue = null)
@@ -96,8 +108,11 @@ fun CategoryDetailScreen(
     var tab by remember { mutableIntStateOf(0) }
     var deleteTarget by remember { mutableStateOf<CategoryRecord?>(null) }
     var rangeDays by remember { mutableIntStateOf(30) }
+    var menuOpen by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf<List<DailyStat>>(emptyList()) }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var videoPreview by remember { mutableStateOf<java.io.File?>(null) }
+    var audioPreview by remember { mutableStateOf<java.io.File?>(null) }
 
     LaunchedEffect(categoryId, rangeDays, refreshKey, records.size) {
         val to = DateUtils.startOfToday()
@@ -113,12 +128,53 @@ fun CategoryDetailScreen(
                 title = { Text(category?.name ?: "栏目") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
                     IconButton(onClick = { navController.navigate(Routes.galleryFields(categoryId)) }) {
                         Icon(Icons.Filled.Settings, contentDescription = "字段配置")
+                    }
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("让 AI 分析") },
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    val sid = withContext(Dispatchers.IO) {
+                                        createGalleryAnalysisSession(category?.name ?: "该栏目", records)
+                                    }
+                                    navController.navigate(Routes.aiChat(sid))
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("导出 Word") },
+                            onClick = {
+                                menuOpen = false
+                                runCatching {
+                                    val f = com.iguiyo.tujian.util.WordExporter.exportGallery(
+                                        context, category?.name ?: "图鉴", records
+                                    )
+                                    context.toast("已导出：${f.name}")
+                                }.onFailure { context.toast("导出失败：${it.message}") }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("导出 PDF") },
+                            onClick = {
+                                menuOpen = false
+                                runCatching {
+                                    val f = com.iguiyo.tujian.util.PdfExporter.exportGallery(
+                                        context, category?.name ?: "图鉴", records
+                                    )
+                                    context.toast("已导出：${f.name}")
+                                }.onFailure { context.toast("导出失败：${it.message}") }
+                            }
+                        )
                     }
                 }
             )
@@ -141,7 +197,9 @@ fun CategoryDetailScreen(
                     records = records,
                     fields = fields,
                     onEdit = { navController.navigate(Routes.recordEdit(categoryId, it.id)) },
-                    onDelete = { deleteTarget = it }
+                    onDelete = { deleteTarget = it },
+                    onVideoClick = { videoPreview = it },
+                    onAudioClick = { audioPreview = it }
                 )
             } else {
                 StatPanel(
@@ -169,6 +227,36 @@ fun CategoryDetailScreen(
             onDismiss = { deleteTarget = null }
         )
     }
+
+    // 内嵌视频播放器
+    videoPreview?.let { videoFile ->
+        AlertDialog(
+            onDismissRequest = { videoPreview = null },
+            title = { Text("视频预览") },
+            text = {
+                VideoPlayerDialogBody(
+                    videoFile = videoFile,
+                    context = context
+                )
+            },
+            confirmButton = { TextButton(onClick = { videoPreview = null }) { Text("关闭") } }
+        )
+    }
+
+    // 内嵌音频播放器
+    audioPreview?.let { audioFile ->
+        AlertDialog(
+            onDismissRequest = { audioPreview = null },
+            title = { Text(audioFile.name) },
+            text = {
+                AudioPlayerDialogBody(
+                    audioFile = audioFile,
+                    context = context
+                )
+            },
+            confirmButton = { TextButton(onClick = { audioPreview = null }) { Text("关闭") } }
+        )
+    }
 }
 
 @Composable
@@ -176,7 +264,9 @@ private fun RecordList(
     records: List<CategoryRecord>,
     fields: List<TemplateField>,
     onEdit: (CategoryRecord) -> Unit,
-    onDelete: (CategoryRecord) -> Unit
+    onDelete: (CategoryRecord) -> Unit,
+    onVideoClick: (java.io.File) -> Unit = {},
+    onAudioClick: (java.io.File) -> Unit = {}
 ) {
     if (records.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -201,7 +291,7 @@ private fun RecordList(
                 )
             }
             items(dayRecords, key = { it.id }) { record ->
-                RecordCard(record, fields, onEdit, onDelete)
+                RecordCard(record, fields, onEdit, onDelete, onVideoClick, onAudioClick)
             }
         }
     }
@@ -212,7 +302,9 @@ private fun RecordCard(
     record: CategoryRecord,
     fields: List<TemplateField>,
     onEdit: (CategoryRecord) -> Unit,
-    onDelete: (CategoryRecord) -> Unit
+    onDelete: (CategoryRecord) -> Unit,
+    onVideoClick: (java.io.File) -> Unit = {},
+    onAudioClick: (java.io.File) -> Unit = {}
 ) {
     Card(
         shape = RoundedCornerShape(14.dp),
@@ -293,18 +385,18 @@ private fun RecordCard(
                     )
                 }
 
-                // 视频：3列网格 + 播放图标
+                // 视频：内嵌播放器 Dialog
                 if (videos.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     MediaThumbnailGrid(
                         paths = videos,
                         context = context,
                         isVideo = true,
-                        onClickFile = { f -> openMedia(context, f, "video/*") }
+                        onClickFile = { f -> onVideoClick(f) }
                     )
                 }
 
-                // 音频：列表行
+                // 音频：内嵌播放器
                 if (audios.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     audios.forEach { path ->
@@ -312,7 +404,7 @@ private fun RecordCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { openMedia(context, file, "audio/*") }
+                                .clickable { onAudioClick(file) }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -470,6 +562,14 @@ private fun MediaThumbnailGrid(
             ) {
                 rowPaths.forEach { path ->
                     val file = FileUtils.resolve(context, path)
+                    // 视频：用封面图路径（同目录 xxx.jpg）给 LocalImage
+                    val displayPath = remember(path) {
+                        if (!isVideo) path else {
+                            val thumbRel = path.substringBeforeLast('.') + ".jpg"
+                            val thumbFile = FileUtils.resolve(context, thumbRel)
+                            if (thumbFile.exists()) thumbRel else path // 兜底传原 video path
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -478,7 +578,7 @@ private fun MediaThumbnailGrid(
                             .clickable { onClickFile(file) }
                     ) {
                         LocalImage(
-                            relativePath = path,
+                            relativePath = displayPath,
                             modifier = Modifier.fillMaxSize()
                         )
                         if (isVideo) {
@@ -521,4 +621,214 @@ private fun openMedia(context: android.content.Context, file: File, mimeType: St
         }
         context.startActivity(intent)
     }
+}
+
+/** 创建图鉴 AI 分析会话：把栏目记录拼成 prompt */
+private suspend fun createGalleryAnalysisSession(categoryName: String, records: List<CategoryRecord>): Long {
+    val sorted = records.sortedBy { it.recordDate }
+    val recordsText = if (sorted.isEmpty()) {
+        "（暂无记录）"
+    } else {
+        sorted.joinToString("\n") { rec ->
+            buildString {
+                append(DateUtils.format(rec.recordDate))
+                rec.values.list.firstOrNull()?.text?.let { append(" · $it") }
+                val qLabel = rec.values.list.mapNotNull { it.qualityLabel }.joinToString("/")
+                if (qLabel.isNotBlank()) append(" · $qLabel")
+                val media = rec.values.list.sumOf { it.mediaPaths.size }
+                if (media > 0) append(" · $media 个文件")
+                if (rec.note.isNotBlank()) append(" · 备注：${rec.note}")
+            }
+        }
+    }
+    val prompt = buildString {
+        appendLine("你好，请帮我分析一下我在「$categoryName」图鉴栏目里的记录。")
+        appendLine("共 ${sorted.size} 条记录，以下是每条内容：")
+        appendLine("")
+        appendLine(recordsText)
+        appendLine("")
+        appendLine("请从以下几个角度帮我分析：")
+        appendLine("1. 整体趋势和分布（密集/稀疏/周期性）")
+        appendLine("2. 内容特点和有趣发现")
+        appendLine("3. 品质标签（如果有）的分布情况")
+        appendLine("4. 最后给我一些鼓励或建议")
+    }
+    val repo = AppGraph.aiRepository
+    val sid = repo.createSession(
+        title = "${categoryName} · AI 分析",
+        mode = com.iguiyo.tujian.data.model.AiMode.CLOUD,
+        modelName = "云端模型"
+    )
+    repo.addMessage(sid, com.iguiyo.tujian.data.model.MessageRole.USER, prompt)
+    return sid
+}
+
+/** Dialog 里的内嵌 VideoView + MediaController */
+@Composable
+private fun VideoPlayerDialogBody(
+    videoFile: java.io.File,
+    context: android.content.Context
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                VideoView(ctx).apply {
+                    val controller = MediaController(ctx).apply { setAnchorView(this) }
+                    setMediaController(controller)
+                    runCatching {
+                        val uri = FileProvider.getUriForFile(
+                            ctx,
+                            "${ctx.packageName}.fileprovider",
+                            videoFile
+                        )
+                        setVideoURI(uri)
+                    }
+                    setOnPreparedListener {
+                        controller.setAnchorView(this)
+                        start()
+                    }
+                    setOnErrorListener { _, _, _ -> true }
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/** Dialog 里的内嵌音频播放器（MediaPlayer + 播放/暂停 + 进度） */
+@Composable
+private fun AudioPlayerDialogBody(
+    audioFile: java.io.File,
+    context: android.content.Context
+) {
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var duration by remember { mutableIntStateOf(0) }
+    var position by remember { mutableIntStateOf(0) }
+
+    // 初始化
+    LaunchedEffect(audioFile) {
+        val mp = MediaPlayer()
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                audioFile
+            )
+            mp.setDataSource(context, uri)
+            mp.setOnPreparedListener {
+                duration = it.duration
+                it.start()
+                isPlaying = true
+            }
+            mp.setOnCompletionListener {
+                isPlaying = false
+                it.seekTo(0)
+            }
+            mp.prepareAsync()
+            mediaPlayer = mp
+        }.onFailure { e ->
+            // 兜底：直接用文件绝对路径
+            runCatching {
+                val mp2 = MediaPlayer()
+                mp2.setDataSource(audioFile.absolutePath)
+                mp2.setOnPreparedListener {
+                    duration = it.duration
+                    it.start()
+                    isPlaying = true
+                }
+                mp2.setOnCompletionListener {
+                    isPlaying = false
+                    it.seekTo(0)
+                }
+                mp2.prepareAsync()
+                mediaPlayer = mp2
+            }
+        }
+    }
+
+    // 定时器更新进度
+    LaunchedEffect(isPlaying) {
+        while (isPlaying) {
+            mediaPlayer?.let { position = it.currentPosition }
+            kotlinx.coroutines.delay(200)
+        }
+    }
+
+    // 释放
+    DisposableEffect(audioFile) {
+        onDispose {
+            runCatching { mediaPlayer?.stop() }
+            runCatching { mediaPlayer?.release() }
+            mediaPlayer = null
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 音频图标
+        Text(
+            "🎵",
+            style = MaterialTheme.typography.displayMedium
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            audioFile.name,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            maxLines = 2
+        )
+        Spacer(Modifier.height(12.dp))
+        // 进度条
+        androidx.compose.material3.Slider(
+            value = if (duration > 0) position.toFloat() / duration else 0f,
+            onValueChange = { frac ->
+                mediaPlayer?.seekTo((frac * duration).toInt())
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            enabled = duration > 0
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(msToSec(position), style = MaterialTheme.typography.labelSmall)
+            Text(msToSec(duration), style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
+        // 播放/暂停按钮（用文字避免图标依赖问题）
+        androidx.compose.material3.Button(
+            onClick = {
+                mediaPlayer?.let {
+                    if (isPlaying) {
+                        it.pause()
+                        isPlaying = false
+                    } else {
+                        if (it.currentPosition >= it.duration) it.seekTo(0)
+                        it.start()
+                        isPlaying = true
+                    }
+                }
+            },
+            modifier = Modifier.height(56.dp)
+        ) {
+            Text(
+                if (isPlaying) "⏸ 暂停" else "▶ 播放",
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    }
+}
+
+private fun msToSec(ms: Int): String {
+    val s = ms / 1000
+    val m = s / 60
+    val sec = s % 60
+    return "%d:%02d".format(m, sec)
 }

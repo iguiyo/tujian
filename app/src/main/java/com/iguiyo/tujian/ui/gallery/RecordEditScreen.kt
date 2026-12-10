@@ -78,6 +78,7 @@ import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
 import com.iguiyo.tujian.util.ImageUtils
 import com.iguiyo.tujian.util.PermissionUtils
+import com.iguiyo.tujian.util.VideoThumbExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -217,7 +218,11 @@ fun RecordEditScreen(
             val path = withContext(Dispatchers.IO) {
                 FileUtils.copyUri(context, uri, FileUtils.DIR_VIDEO, "mp4")
             }
-            if (path != null) updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + path) }
+            if (path != null) {
+                // 抽视频首帧做封面（存同路径 xxx.jpg）
+                scope.launch(Dispatchers.IO) { VideoThumbExtractor.extract(context, path) }
+                updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + path) }
+            }
         }
     }
 

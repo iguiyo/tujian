@@ -1,5 +1,7 @@
 package com.iguiyo.tujian.ui.ai
 
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,10 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -49,19 +50,21 @@ import com.iguiyo.tujian.util.FileUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.File
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,22 +80,36 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
         mutableStateOf(ModelSource.fromId(settings.modelDownloadSource))
     }
 
-    // 搜索相关状态
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<HfModelPreview>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var expandedRepo by remember { mutableStateOf<String?>(null) }
-    var files by remember { mutableStateOf<List<HfGgufFile>>(emptyList()) }
-    var filesLoading by remember { mutableStateOf(false) }
+    // repoId -> files
+    val filesMap = remember { mutableStateMapOf<String, List<HfGgufFile>>() }
+    val filesLoadingMap = remember { mutableStateMapOf<String, Boolean>() }
+
+    // RAM 推荐
+    val ramGb = remember { deviceRamGb(context) }
+    val ramRec = remember(ramGb) { recommendQuantization(ramGb) }
 
     val doSearch: (String) -> Unit = { q ->
         scope.launch {
             loading = true
             error = null
-            expandedRepo = null
+            filesMap.clear()
             try {
                 results = HfModelApi.search(q, source = source)
+                // 预拉取每个仓库的 GGUF 文件列表（并发，失败静默）
+                results.forEach { preview ->
+                    scope.launch {
+                        filesLoadingMap[preview.repoId] = true
+                        val files = runCatching {
+                            HfModelApi.listGgufFiles(preview.repoId, source = source)
+                        }.getOrDefault(emptyList())
+                        filesMap[preview.repoId] = files
+                        filesLoadingMap.remove(preview.repoId)
+                    }
+                }
             } catch (e: Exception) {
                 error = e.message ?: "网络错误"
                 results = emptyList()
@@ -102,21 +119,7 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
         }
     }
 
-    // 初始自动搜一下"qwen"
     LaunchedEffect(Unit, source) { doSearch("qwen") }
-
-    val expandRepo: (String) -> Unit = { repoId ->
-        if (expandedRepo == repoId) { expandedRepo = null }
-        else {
-            expandedRepo = repoId
-            scope.launch {
-                filesLoading = true
-                try { files = HfModelApi.listGgufFiles(repoId, source = source) }
-                catch (_: Exception) { files = emptyList() }
-                finally { filesLoading = false }
-            }
-        }
-    }
 
     fun startDownload(preview: HfModelPreview, gguf: HfGgufFile) {
         val finalUrl = source.resolveUrl(preview.repoId, gguf.fileName)
@@ -130,7 +133,7 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
             quantization = guessQuantization(gguf.fileName),
             paramSize = guessParamSize(preview.modelId, gguf.fileName)
         )
-        context.toast("已加入下载队列：${gguf.fileName}")
+        context.toast("已加入下载：${gguf.fileName}")
     }
 
     Scaffold(
@@ -150,8 +153,22 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // ===== 顶部：搜索框 + 下载源切换 =====
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // RAM 推荐条
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "💾 本机 ${ramGb}GB RAM · 建议 ${ramRec.label}（${ramRec.desc}）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 搜索框 + 下载源
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +176,7 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                 ) {
                     OutlinedTextField(
                         value = query,
-                        onValueChange = { nv -> query = nv },
+                        onValueChange = { query = it },
                         modifier = Modifier.weight(1f),
                         label = { Text("搜索 GGUF 模型") },
                         singleLine = true,
@@ -168,11 +185,9 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                     Button(
                         enabled = !loading && query.isNotBlank(),
                         onClick = { doSearch(query) }
-                    ) {
-                        Text("搜索")
-                    }
+                    ) { Text("搜索") }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -192,37 +207,29 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                 }
             }
 
-            // ===== 中部：搜索结果或加载态 =====
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
+            // 结果列表
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     loading -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
                     }
-                    error != null -> {
-                        EmptyState("搜索失败：$error\n请检查网络连接")
-                    }
-                    results.isEmpty() -> {
-                        EmptyState("没搜到相关模型\n试试 qwen / llama / deepseek / phi")
-                    }
+                    error != null -> EmptyState("搜索失败：$error")
+                    results.isEmpty() -> EmptyState("没搜到模型\n试试 qwen / llama / deepseek")
                     else -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(results, key = { it.repoId }) { preview ->
-                                ModelPreviewCard(
+                                val files = filesMap[preview.repoId]
+                                val loadingFiles = filesLoadingMap[preview.repoId] == true
+                                ModelRow(
                                     preview = preview,
-                                    isExpanded = expandedRepo == preview.repoId,
-                                    files = if (expandedRepo == preview.repoId) files else emptyList(),
-                                    filesLoading = filesLoading && expandedRepo == preview.repoId,
-                                    onToggle = { expandRepo(preview.repoId) },
+                                    files = files,
+                                    loadingFiles = loadingFiles,
                                     onDownload = { f -> startDownload(preview, f) }
                                 )
                             }
@@ -231,14 +238,12 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                 }
             }
 
-            // ===== 底部：已有下载任务 =====
+            // 底部下载任务
             if (states.isNotEmpty()) {
                 Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp)
+                    Modifier.fillMaxWidth().padding(12.dp)
                 ) {
-                    Text("下载任务", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("下载中", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
                     states.values.forEach { state ->
                         DownloadItem(
@@ -246,19 +251,13 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                             onPause = { ModelDownloadManager.pause(context, state.workName) },
                             onResume = {
                                 ModelDownloadManager.enqueue(
-                                    context = context,
-                                    url = state.url,
-                                    fileName = state.fileName,
-                                    displayName = state.displayName,
-                                    sha256 = null,
-                                    quantization = "",
-                                    paramSize = ""
+                                    context = context, url = state.url, fileName = state.fileName,
+                                    displayName = state.displayName, sha256 = null, quantization = "", paramSize = ""
                                 )
                             },
                             onCancel = {
-                                val part = File(
-                                    FileUtils.dir(context, FileUtils.DIR_MODELS),
-                                    "${state.fileName}.part"
+                                val part = java.io.File(
+                                    FileUtils.dir(context, FileUtils.DIR_MODELS), "${state.fileName}.part"
                                 )
                                 ModelDownloadManager.cancel(context, state.workName, part)
                             }
@@ -271,38 +270,39 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
     }
 }
 
-/** 搜索结果里的单个模型预览卡片 */
+/** 精简的一行模型条目：模型名 / GGUF 大小 / 功能标签 / 下载按钮 */
 @Composable
-private fun ModelPreviewCard(
+private fun ModelRow(
     preview: HfModelPreview,
-    isExpanded: Boolean,
-    files: List<HfGgufFile>,
-    filesLoading: Boolean,
-    onToggle: () -> Unit,
+    files: List<HfGgufFile>?,
+    loadingFiles: Boolean,
     onDownload: (HfGgufFile) -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { onToggle() },
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // 模型名
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             preview.modelId.substringAfter('/'),
                             fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyMedium
                         )
-                        preview.author?.takeIf { preview.author != preview.modelId.substringAfter('/') }?.let {
+                        // 功能标签
+                        extractCapabilities(preview).forEach { cap ->
                             Text(
-                                " · by $it",
+                                " $cap ",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 4.dp)
                             )
                         }
                     }
@@ -311,83 +311,81 @@ private fun ModelPreviewCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (preview.downloads > 0) {
-                            Text(
-                                "${preview.downloads.formatCount()} 下载",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        if (preview.likes > 0) {
-                            Text(
-                                "⭐ ${preview.likes}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    // 标签
-                    if (preview.tags.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            preview.tags.take(5).forEach { tag ->
-                                Text(
-                                    "#$tag",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
                 }
-                TextButton(onClick = { onToggle() }) {
-                    Text(if (isExpanded) "收起" else "选择文件 →")
+
+                // 状态 + 下载按钮
+                when {
+                    loadingFiles -> {
+                        CircularProgressIndicator(Modifier.size(20.dp))
+                    }
+                    files.isNullOrEmpty() -> {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("无 GGUF", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    }
+                    else -> {
+                        // 选推荐的文件下载（优先匹配 RAM 推荐等级）
+                        val rec = files.firstOrNull { it.fileName.contains(recommendQuantization(deviceRamGb(LocalContext.current)).tag, ignoreCase = true) }
+                            ?: files.first()
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                HfModelApi.formatSize(rec.sizeBytes),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                guessQuantization(rec.fileName),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = { onDownload(rec) }) {
+                            Text("下载")
+                        }
+                    }
                 }
             }
 
-            // 展开：GGUF 文件列表
-            if (isExpanded) {
-                Spacer(Modifier.height(8.dp))
-                if (filesLoading) {
-                    Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp))
+            // 如果有多个 GGUF 文件，显示一行小按钮可切
+            if (!files.isNullOrEmpty() && files.size > 1) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    files.take(4).forEach { f ->
+                        val q = guessQuantization(f.fileName)
+                        val sz = HfModelApi.formatSize(f.sizeBytes)
+                        FilterChip(
+                            selected = false,
+                            onClick = { onDownload(f) },
+                            label = { Text("$q · $sz", style = MaterialTheme.typography.labelSmall) }
+                        )
                     }
-                } else if (files.isEmpty()) {
-                    Text(
-                        "这个仓库里没有找到 .gguf 文件",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    files.forEach { f ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(f.fileName, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    HfModelApi.formatSize(f.sizeBytes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TextButton(onClick = { onDownload(f) }) {
-                                Text("下载")
-                            }
-                        }
+                    if (files.size > 4) {
+                        Text(
+                            "+${files.size - 4} 更多",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/** 从 tags + pipeline_tag 提取功能标签（Vision / Code / TTS / Multimodal） */
+private fun extractCapabilities(p: HfModelPreview): List<String> {
+    val caps = mutableListOf<String>()
+    val text = (p.tags + p.pipelineTag).joinToString(" ").lowercase()
+    if ("image" in text || "vision" in text || "vl" in text || "multimodal" in text) caps += "Vision"
+    if ("code" in text) caps += "Code"
+    if ("tts" in text || "text-to-speech" in text || "speech" in text) caps += "TTS"
+    if ("audio" in text) caps += "Audio"
+    return caps
 }
 
 @Composable
@@ -397,10 +395,7 @@ private fun DownloadItem(
     onResume: () -> Unit,
     onCancel: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(state.displayName, fontWeight = FontWeight.SemiBold)
             val statusText = when (state.status) {
@@ -408,7 +403,7 @@ private fun DownloadItem(
                 DownloadStatus.RUNNING -> "下载中 ${(state.progress * 100).toInt()}%"
                 DownloadStatus.PAUSED -> "已暂停"
                 DownloadStatus.COMPLETED -> "已完成"
-                DownloadStatus.FAILED -> "失败：${state.error ?: "未知错误"}"
+                DownloadStatus.FAILED -> "失败：${state.error ?: ""}"
             }
             Text(
                 statusText + " · " + FileUtils.formatSize(state.bytesDownloaded) +
@@ -417,10 +412,7 @@ private fun DownloadItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { state.progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp)
-            )
+            LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth().height(6.dp))
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (state.status) {
@@ -434,14 +426,28 @@ private fun DownloadItem(
     }
 }
 
-private fun Long.formatCount(): String = when {
-    this >= 1_000_000 -> "%.1fM".format(this / 1_000_000.0)
-    this >= 1_000 -> "%.1fK".format(this / 1_000.0)
-    else -> toString()
+/** 读取设备总 RAM (GB) */
+private fun deviceRamGb(context: Context): Int {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val mi = ActivityManager.MemoryInfo()
+    am.getMemoryInfo(mi)
+    val totalGb = mi.totalMem / (1024.0 * 1024 * 1024)
+    return totalGb.toInt().coerceAtLeast(2)
+}
+
+data class RamRec(val tag: String, val label: String, val desc: String)
+
+/** 按 RAM 推荐 GGUF 量化等级 */
+private fun recommendQuantization(ramGb: Int): RamRec = when {
+    ramGb <= 4 -> RamRec("Q4_K_M", "Q4", "4bit 量化，最低显存")
+    ramGb <= 6 -> RamRec("Q4_K_M", "Q4", "4bit 推荐，6GB 内存起步")
+    ramGb <= 8 -> RamRec("Q5_K_M", "Q5", "5bit 平衡，8GB 内存")
+    ramGb <= 12 -> RamRec("Q6_K", "Q6", "6bit 高质量，12GB 内存")
+    else -> RamRec("Q8_0", "Q8", "8bit 原始精度，16GB+ 内存")
 }
 
 private fun guessQuantization(fileName: String): String {
-    val m = Regex("""(Q\d+_[A-Z0-9]+)""").find(fileName)
+    val m = Regex("""(Q\d+_[A-Z0-9]+|Q\d)""").find(fileName)
     return m?.value ?: ""
 }
 

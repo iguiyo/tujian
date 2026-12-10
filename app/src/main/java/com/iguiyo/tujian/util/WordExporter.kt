@@ -3,6 +3,7 @@ package com.iguiyo.tujian.util
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import com.iguiyo.tujian.data.db.entity.CategoryRecord
 import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
 import java.io.File
@@ -31,6 +32,32 @@ object WordExporter {
         val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
         val safeName = plan.name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(exportDir, "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.html")
+        file.writeText(html, Charsets.UTF_8)
+        return file
+    }
+
+    /** 图鉴栏目导出：把字段值展开成行 */
+    fun exportGallery(context: Context, categoryName: String, records: List<CategoryRecord>): File {
+        val header = listOf("日期", "感想/主字段", "品质", "媒体", "备注")
+        val rows = records.sortedBy { it.recordDate }.map { rec ->
+            val primaryText = rec.values.list.firstOrNull()?.text ?: ""
+            val quality = rec.values.list.mapNotNull { it.qualityLabel }.joinToString(" / ")
+            val mediaCount = rec.values.list.sumOf { it.mediaPaths.size }
+            val mediaLabel = if (mediaCount > 0) "$mediaCount 个文件" else ""
+            listOf(
+                DateUtils.format(rec.recordDate),
+                primaryText,
+                quality,
+                mediaLabel,
+                rec.note
+            )
+        }
+        val title = "图鉴 · $categoryName · 记录"
+        val html = buildHtml(title, header, rows)
+
+        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
+        val safeName = categoryName.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
+        val file = File(exportDir, "gallery_${System.currentTimeMillis()}_${safeName}.html")
         file.writeText(html, Charsets.UTF_8)
         return file
     }

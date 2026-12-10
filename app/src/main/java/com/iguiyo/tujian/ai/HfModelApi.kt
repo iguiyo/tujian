@@ -42,27 +42,26 @@ object HfModelApi {
         ModelSource.MODEL_SCOPE -> "modelscope.cn"
     }
 
-    /** 搜索 GGUF 模型 */
+    /** 搜索 GGUF 模型
+     *  ModelScope 现在公开搜索 API 已下线（需 Bearer token），所以自动 fallback 到 HF Mirror 搜索。
+     *  下载直链 resolveUrl 依然支持 ModelScope，不受影响。
+     */
     suspend fun search(
         keyword: String,
         source: ModelSource = ModelSource.HUGGING_FACE,
         limit: Int = 20
     ): List<HfModelPreview> = withContext(Dispatchers.IO) {
-        val base = baseUrlFor(source)
-        val q = keyword.trim().ifBlank { "qwen" }
-        val url = when (source) {
-            // HF 系列用 HuggingFace API 端点（HF Mirror 也兼容）
-            ModelSource.HUGGING_FACE, ModelSource.HF_MIRROR ->
-                "$base/api/models?search=${java.net.URLEncoder.encode(q, "UTF-8")}" +
-                "&filter=gguf&limit=$limit&sort=downloads&direction=-1"
-            // ModelScope 用自己的 API v1
-            ModelSource.MODEL_SCOPE ->
-                "$base/api/v1/models?search=${java.net.URLEncoder.encode(q, "UTF-8")}" +
-                "&page_size=$limit&sort=downloads&direction=-1"
+        val actualSource = when (source) {
+            ModelSource.MODEL_SCOPE -> ModelSource.HF_MIRROR // fallback：ModelScope 无公开搜索 API
+            else -> source
         }
+        val base = baseUrlFor(actualSource)
+        val q = keyword.trim().ifBlank { "qwen" }
+        val url = "$base/api/models?search=${java.net.URLEncoder.encode(q, "UTF-8")}" +
+                "&filter=gguf&limit=$limit&sort=downloads&direction=-1"
         runCatching {
             val arr = getJsonArray(url)
-            parseArray(arr, source)
+            parseArray(arr, actualSource)
         }.getOrElse { emptyList() }
     }
 
