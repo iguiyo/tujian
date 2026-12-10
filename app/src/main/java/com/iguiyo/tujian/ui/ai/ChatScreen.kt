@@ -115,6 +115,7 @@ fun ChatScreen(
     var session by remember { mutableStateOf<AiSession?>(null) }
     var input by remember { mutableStateOf("") }
     var streaming by remember { mutableStateOf(false) }
+    var thinking by remember { mutableStateOf(false) }
     var streamText by remember { mutableStateOf("") }
     var streamingStats by remember { mutableStateOf<GenStats?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -174,24 +175,39 @@ fun ChatScreen(
         if (count > 0) listState.animateScrollToItem(count - 1)
     }
 
-    // 图片选择器
-    val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // 附件选择器：拍照/相册/文件 — 统一处理为 base64 data URL
+    fun attachUri(uri: android.net.Uri?) {
+        if (uri == null) return
         scope.launch {
             val dataUrl = runCatching {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: return@runCatching null
-                val compressed = compressIfNeeded(bytes)
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                val b64 = Base64.encodeToString(compressed, Base64.NO_WRAP)
+                // 只有图片压缩，其他文件直接 base64 截取前 512KB
+                val finalBytes = if (mime.startsWith("image/")) {
+                    compressIfNeeded(bytes)
+                } else {
+                    bytes.take(512 * 1024).toByteArray() // 非图片文件截取前 512KB 进对话
+                }
+                val b64 = Base64.encodeToString(finalBytes, Base64.NO_WRAP)
                 "data:$mime;base64,$b64"
             }.getOrNull()
             if (dataUrl != null) pendingAttachments += dataUrl
-            else context.toast("图片读取失败")
+            else context.toast("文件读取失败")
         }
     }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { attachUri(it) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { attachUri(it) }
+
+    val fileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { attachUri(it) }
 
     fun send() {
         val text = input.trim()
@@ -209,6 +225,7 @@ fun ChatScreen(
 
         job = scope.launch {
             streaming = true
+            thinking = true
             streamText = ""
             val genStart = System.currentTimeMillis()
             var totalChars = 0
@@ -245,6 +262,7 @@ fun ChatScreen(
                     AppGraph.runtimeModelManager.generate(localTurns, settings)
                 }
                 flow.collect { delta ->
+                    if (thinking) thinking = false
                     streamText += delta
                     totalChars += delta.length
                     // 实时更新统计
@@ -296,6 +314,7 @@ fun ChatScreen(
                 )
             } finally {
                 streaming = false
+                thinking = false
                 streamText = ""
                 streamingStats = null
                 session = AppGraph.aiRepository.session(sessionId)
@@ -406,21 +425,21 @@ fun ChatScreen(
                                     text = { Text("📷 拍照") },
                                     onClick = {
                                         addMenuOpen = false
-                                        imagePicker.launch("image/*")
+                                        cameraLauncher.launch("image/*")
                                     }
                                 )
                                 DropdownMenuItem(
                                     text = { Text("🖼️ 从相册选") },
                                     onClick = {
                                         addMenuOpen = false
-                                        imagePicker.launch("image/*")
+                                        galleryLauncher.launch("image/*")
                                     }
                                 )
                                 DropdownMenuItem(
                                     text = { Text("📄 选文件") },
                                     onClick = {
                                         addMenuOpen = false
-                                        imagePicker.launch("*/*")
+                                        fileLauncher.launch("*/*")
                                     }
                                 )
                             }
@@ -484,7 +503,11 @@ fun ChatScreen(
                 items(messages, key = { it.id }) { message ->
                     MessageBubble(message.role, message.content, streaming = false)
                 }
-                if (streamText.isNotEmpty()) {
+                if (thinking) {
+                    item(key = "thinking") {
+                        ThinkingBubble()
+                    }
+                } else if (streamText.isNotEmpty()) {
                     item(key = "streaming") {
                         MessageBubble(MessageRole.ASSISTANT, streamText, streaming = true)
                     }
@@ -665,6 +688,35 @@ private fun ThinkBlock(think: String, streaming: Boolean) {
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF666666)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThinkingBubble() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.Start
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.widthIn(max = 320.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🤔", fontSize = MaterialTheme.typography.bodyMedium.fontSize)
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    "模型正在思考…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(6.dp))
+                StreamingDots(color = MaterialTheme.colorScheme.primary)
             }
         }
     }

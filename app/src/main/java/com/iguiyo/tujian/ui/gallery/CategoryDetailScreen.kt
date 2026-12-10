@@ -161,7 +161,8 @@ fun CategoryDetailScreen(
                                     val f = com.iguiyo.tujian.util.WordExporter.exportGallery(
                                         context, category?.name ?: "图鉴", records
                                     )
-                                    context.toast("已导出：${f.name}")
+                                    val sizeKB = (f.length() / 1024).coerceAtLeast(1)
+                                    context.toast("✅ Word 已导出\n📁 ${f.absolutePath}\n📦 ${sizeKB} KB")
                                 }.onFailure { context.toast("导出失败：${it.message}") }
                             }
                         )
@@ -173,7 +174,8 @@ fun CategoryDetailScreen(
                                     val f = com.iguiyo.tujian.util.PdfExporter.exportGallery(
                                         context, category?.name ?: "图鉴", records
                                     )
-                                    context.toast("已导出：${f.name}")
+                                    val sizeKB = (f.length() / 1024).coerceAtLeast(1)
+                                    context.toast("✅ PDF 已导出\n📁 ${f.absolutePath}\n📦 ${sizeKB} KB")
                                 }.onFailure { context.toast("导出失败：${it.message}") }
                             }
                         )
