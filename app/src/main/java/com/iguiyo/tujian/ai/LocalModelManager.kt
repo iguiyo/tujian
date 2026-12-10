@@ -1,5 +1,6 @@
 package com.iguiyo.tujian.ai
 
+import android.util.Log
 import com.iguiyo.tujian.data.db.entity.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -12,6 +13,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private const val TAG = "LocalModelMgr"
 
 enum class RuntimeStatus { IDLE, LOADING, LOADED }
 
@@ -37,6 +40,10 @@ class LocalModelManager(
     val nativeAvailable: Boolean get() = engine.available
 
     val isLoaded: Boolean get() = engine.isLoaded
+
+    /** 当前加载的本地模型（供能力检测等 UI 使用） */
+    var loadedModel: com.iguiyo.tujian.data.db.entity.LocalModelInfo? = null
+        private set
 
     suspend fun load(
         modelId: Long,
@@ -64,6 +71,11 @@ class LocalModelManager(
             engine.load(modelPath, settings.localContextSize, threads)
         }
         _state.value = if (ok) {
+            // 尝试反查完整 modelInfo 存入 loadedModel
+            run {
+                val repo = com.iguiyo.tujian.AppGraph.modelRepository
+                loadedModel = repo.modelsSnapshot().firstOrNull { it.id == modelId }
+            }
             RuntimeState(RuntimeStatus.LOADED, modelId, modelName)
         } else {
             RuntimeState(RuntimeStatus.IDLE, error = "模型加载失败，可能内存不足或文件损坏")
@@ -95,10 +107,13 @@ class LocalModelManager(
         settings: AppSettings,
         systemPrompt: String = ""
     ): Flow<String> = flow {
+        Log.i(TAG, "generate: isLoaded=${engine.isLoaded} available=${engine.available} turns=${turns.size}")
         if (!engine.isLoaded) {
+            Log.e(TAG, "generate: 模型未加载，抛出 IllegalStateException")
             throw IllegalStateException("请先在「本地模型管理」中加载模型")
         }
         if (!engine.available) {
+            Log.e(TAG, "generate: native library 不可用")
             throw IllegalStateException("当前安装包未内置 llama.cpp 原生库")
         }
         val prompt = buildPrompt(turns, systemPrompt)
@@ -109,8 +124,11 @@ class LocalModelManager(
             topK = settings.localTopK,
             repeatPenalty = settings.localRepeatPenalty
         )
+        Log.i(TAG, "generate: prompt.length=${prompt.length}, params=$params")
         val text = withContext(Dispatchers.Default) { engine.generate(prompt, params) }
+        Log.i(TAG, "generate: engine 返回 ${text.length} 字符")
         if (text.isBlank()) {
+            Log.e(TAG, "generate: 模型返回空文本")
             throw IllegalStateException("模型没有返回内容")
         }
         var index = 0
@@ -121,6 +139,7 @@ class LocalModelManager(
             index = end
             delay(16)
         }
+        Log.i(TAG, "generate: 完成，emit 了 ${text.length} 字符")
     }
 
     /** ChatML 模板，兼容 Qwen/Llama 系列常见 GGUF 模型 */

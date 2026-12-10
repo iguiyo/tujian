@@ -103,7 +103,26 @@ object CloudAiClient {
             messages.put(JSONObject().put("role", "system").put("content", config.systemPrompt))
         }
         turns.forEach { turn ->
-            messages.put(JSONObject().put("role", turn.role).put("content", turn.content))
+            if (turn.hasImages) {
+                // OpenAI vision 格式: content = [{"type":"text","text":"..."},{"type":"image_url","image_url":{"url":"..."}}]
+                val parts = JSONArray()
+                // 先拼文本
+                val textPart = turn.parts.filterIsInstance<MessagePart.Text>().joinToString(" ") { it.content }
+                if (textPart.isNotBlank()) {
+                    parts.put(JSONObject()
+                        .put("type", "text")
+                        .put("text", textPart))
+                }
+                // 再拼图片
+                turn.parts.filterIsInstance<MessagePart.VisionImage>().forEach { img ->
+                    parts.put(JSONObject()
+                        .put("type", "image_url")
+                        .put("image_url", JSONObject().put("url", img.base64DataUrl)))
+                }
+                messages.put(JSONObject().put("role", turn.role).put("content", parts))
+            } else {
+                messages.put(JSONObject().put("role", turn.role).put("content", turn.pureText))
+            }
         }
         return JSONObject()
             .put("model", config.model)

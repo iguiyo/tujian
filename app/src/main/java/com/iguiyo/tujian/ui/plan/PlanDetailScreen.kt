@@ -342,11 +342,13 @@ fun PlanDetailScreen(
                                         .clickable {
                                             val file = FileUtils.resolve(ctx, path)
                                             if (file.exists()) {
-                                                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-                                                ctx.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, "image/*")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                })
+                                                runCatching {
+                                                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+                                                    ctx.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(uri, "image/*")
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    })
+                                                }
                                             }
                                         }
                                 )
@@ -491,13 +493,15 @@ private fun exportCsv(context: android.content.Context, plan: PlanGoal, checkIns
         val dir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
         val file = File(dir, "plan_${plan.id}_${System.currentTimeMillis()}.csv")
         file.writeText(csv)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/csv"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "导出计划记录"))
         }
-        context.startActivity(Intent.createChooser(intent, "导出计划记录"))
     }.onFailure { context.toast("导出失败：${it.message}") }
 }
 

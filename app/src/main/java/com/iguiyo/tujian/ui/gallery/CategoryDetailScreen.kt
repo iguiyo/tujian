@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -454,7 +451,7 @@ private fun formatNumber(value: Double): String =
     if (value == value.toLong().toDouble()) value.toLong().toString()
     else String.format(Locale.getDefault(), "%.1f", value)
 
-/** 3 列媒体缩略图网格 */
+/** 3 列媒体缩略图（纯 Column+Row，避免 Lazy 嵌套） */
 @Composable
 private fun MediaThumbnailGrid(
     paths: List<String>,
@@ -462,56 +459,66 @@ private fun MediaThumbnailGrid(
     isVideo: Boolean = false,
     onClickFile: (File) -> Unit = {}
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        userScrollEnabled = false,
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        content = {
-            items(paths, key = { it }) { path ->
-                val file = FileUtils.resolve(context, path)
-                Box(
-                    modifier = Modifier
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onClickFile(file) }
-                ) {
-                    LocalImage(
-                        relativePath = path,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    if (isVideo) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color(0x80000000)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        paths.chunked(3).forEach { rowPaths ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                rowPaths.forEach { path ->
+                    val file = FileUtils.resolve(context, path)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onClickFile(file) }
+                    ) {
+                        LocalImage(
+                            relativePath = path,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (isVideo) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Color(0x80000000)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
+                // 如果这行不足 3 个，加占位 Box 填充 weight 避免变形
+                repeat(3 - rowPaths.size) {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
-    )
+    }
 }
 
 /** 用系统默认应用打开媒体文件（图片/视频/音频） */
 private fun openMedia(context: android.content.Context, file: File, mimeType: String) {
     if (!file.exists()) return
-    val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, mimeType)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
-    runCatching { context.startActivity(intent) }
 }

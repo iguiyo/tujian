@@ -171,10 +171,12 @@ fun RecordEditScreen(
     fun launchCamera() {
         val fieldId = pendingImageFieldId ?: return
         val file = File(context.cacheDir, "camera_${System.currentTimeMillis()}.jpg")
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        cameraUri = uri
-        pendingImageFieldId = fieldId
-        cameraLauncher.launch(uri)
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraUri = uri
+            pendingImageFieldId = fieldId
+            cameraLauncher.launch(uri)
+        }.onFailure { context.toast("无法启动相机：${it.message}") }
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
