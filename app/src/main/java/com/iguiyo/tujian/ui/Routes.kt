@@ -4,7 +4,7 @@ package com.iguiyo.tujian.ui
 object Routes {
     // 底部 Tab
     const val GALLERY = "gallery"
-    const val PLAN = "plan"
+    const val SELF = "self"       // self 首页（整合计划/健身/开发等）
     const val AI = "ai"
     const val PROFILE = "profile"
 
@@ -17,9 +17,14 @@ object Routes {
     fun galleryFields(id: Long) = "gallery/fields/$id"
     fun recordEdit(categoryId: Long, recordId: Long) = "gallery/record/$categoryId/$recordId"
 
-    // 计划
-    const val PLAN_DETAIL = "plan/detail/{planId}"
-    fun planDetail(id: Long) = "plan/detail/$id"
+    // self → 计划模块（保留原有数值打卡功能）
+    const val PLAN_LIST = "self/plan"
+    const val PLAN_DETAIL = "self/plan/detail/{planId}"
+    const val PLAN_EDIT = "self/plan/edit"
+
+    fun planList() = "self/plan"
+    fun planDetail(id: Long) = "self/plan/detail/$id"
+    fun planEdit() = "self/plan/edit"
 
     // AI
     const val AI_CHAT = "ai/chat/{sessionId}"

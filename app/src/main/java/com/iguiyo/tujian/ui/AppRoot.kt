@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -36,6 +37,7 @@ import com.iguiyo.tujian.ui.gallery.GalleryScreen
 import com.iguiyo.tujian.ui.gallery.RecordEditScreen
 import com.iguiyo.tujian.ui.plan.PlanDetailScreen
 import com.iguiyo.tujian.ui.plan.PlanScreen
+import com.iguiyo.tujian.ui.plan.SelfHomeScreen
 import com.iguiyo.tujian.ui.profile.AboutScreen
 import com.iguiyo.tujian.ui.profile.AiSettingsScreen
 import com.iguiyo.tujian.ui.profile.BackupScreen
@@ -49,9 +51,9 @@ private data class TabItem(val route: String, val label: String, val icon: Image
 
 private val tabs = listOf(
     TabItem(Routes.GALLERY, "图鉴", Icons.Filled.Home),
-    TabItem(Routes.PLAN, "计划", Icons.Filled.DateRange),
+    TabItem(Routes.SELF, "self", Icons.Filled.Person),
     TabItem(Routes.AI, "AI", Icons.Filled.Star),
-    TabItem(Routes.PROFILE, "我的", Icons.Filled.Person)
+    TabItem(Routes.PROFILE, "我的", Icons.Filled.Settings)
 )
 
 @Composable
@@ -94,7 +96,7 @@ fun AppRoot() {
                 modifier = Modifier.padding(padding)
             ) {
                 composable(Routes.GALLERY) { GalleryScreen(navController) }
-                composable(Routes.PLAN) { PlanScreen(navController) }
+                composable(Routes.SELF) { SelfHomeScreen(navController) }
                 composable(Routes.AI) { AiHomeScreen(navController) }
                 composable(Routes.PROFILE) { ProfileScreen(navController) }
 
