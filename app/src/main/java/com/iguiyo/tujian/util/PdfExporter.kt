@@ -39,7 +39,7 @@ object PdfExporter {
     private const val MARGIN_BOTTOM = 50f
 
     fun export(context: Context, plan: PlanGoal, records: List<PlanCheckIn>): File {
-        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
+        val exportDir = ExportDirProvider.get(context)
         val safeName = plan.name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(exportDir, "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.pdf")
 
@@ -61,7 +61,7 @@ object PdfExporter {
 
     /** 图鉴栏目导出 PDF */
     fun exportGallery(context: Context, categoryName: String, records: List<CategoryRecord>): File {
-        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
+        val exportDir = ExportDirProvider.get(context)
         val safeName = categoryName.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(exportDir, "gallery_${System.currentTimeMillis()}_${safeName}.pdf")
 

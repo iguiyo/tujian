@@ -70,7 +70,7 @@ fun DevScreen(navController: NavHostController) {
     ) { padding ->
         val sel = selectedProject
         if (sel != null) {
-            DevProjectDetail(sel, onBack = { selectedProject = null })
+            DevProjectDetail(sel, onBack = { selectedProject = null }, scaffoldPadding = padding)
         } else {
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                 // 状态筛选
@@ -116,7 +116,11 @@ fun DevScreen(navController: NavHostController) {
     if (showAddProject) DevProjectAddDialog(onDismiss = { showAddProject = false }, onSave = { p -> scope.launch { AppGraph.database.selfDao().upsertDevProject(p); showAddProject = false } })
 }
 
-@Composable private fun DevProjectDetail(project: DevProject, onBack: () -> Unit) {
+@Composable private fun DevProjectDetail(
+    project: DevProject,
+    onBack: () -> Unit,
+    scaffoldPadding: androidx.compose.foundation.layout.PaddingValues
+) {
     val scope = rememberCoroutineScope()
     val tasks by AppGraph.database.selfDao().devTasksOf(project.id).collectAsStateWithLifecycle(initialValue = emptyList())
     val progress by AppGraph.database.selfDao().devProgressOf(project.id).collectAsStateWithLifecycle(initialValue = emptyList())
@@ -126,7 +130,7 @@ fun DevScreen(navController: NavHostController) {
 
     val doneCount = tasks.count { it.done }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(scaffoldPadding).padding(16.dp)) {
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(project.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)

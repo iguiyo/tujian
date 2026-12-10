@@ -2,11 +2,23 @@ package com.iguiyo.tujian.util
 
 import android.content.Context
 import android.content.Intent
+import android.os.Environment
 import androidx.core.content.FileProvider
 import com.iguiyo.tujian.data.db.entity.CategoryRecord
 import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
 import java.io.File
+
+/** 统一导出目录：公共 Documents/图鉴导出，用户在文件管理器里可直接看到 */
+object ExportDirProvider {
+    fun get(context: Context): File {
+        val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            ?: context.getExternalFilesDir(null) ?: context.filesDir
+        val dir = File(publicDir, "图鉴导出")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+}
 
 /**
  * 导出打卡记录为 HTML 文件（Microsoft Word / WPS 可完美打开）。
@@ -29,7 +41,7 @@ object WordExporter {
         val title = "${plan.icon} ${plan.name} 打卡记录"
         val html = buildHtml(title, header, rows)
 
-        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
+        val exportDir = ExportDirProvider.get(context)
         val safeName = plan.name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(exportDir, "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.html")
         file.writeText(html, Charsets.UTF_8)
@@ -55,7 +67,7 @@ object WordExporter {
         val title = "图鉴 · $categoryName · 记录"
         val html = buildHtml(title, header, rows)
 
-        val exportDir = File(context.getExternalFilesDir("export") ?: context.filesDir, "").apply { mkdirs() }
+        val exportDir = ExportDirProvider.get(context)
         val safeName = categoryName.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(exportDir, "gallery_${System.currentTimeMillis()}_${safeName}.html")
         file.writeText(html, Charsets.UTF_8)
