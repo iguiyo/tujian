@@ -38,7 +38,6 @@ class TujianApp : Application(), ComponentCallbacks2 {
     override fun onCreate() {
         super.onCreate()
         AppGraph.init(this)
-        registerComponentCallbacks(this)
     }
 
     override fun onTrimMemory(level: Int) {

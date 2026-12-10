@@ -160,8 +160,12 @@ fun StorageCleanScreen(onBack: () -> Unit) {
             message = "将卸载当前模型并释放推理内存、KV Cache，模型文件不会被删除。",
             confirmText = "释放",
             onConfirm = {
-                AppGraph.runtimeModelManager.unload()
-                context.toast("已释放模型运行内存")
+                scope.launch(Dispatchers.Default) {
+                    AppGraph.runtimeModelManager.unload()
+                    withContext(Dispatchers.Main) {
+                        context.toast("已释放模型运行内存")
+                    }
+                }
             },
             onDismiss = { confirmUnload = false }
         )

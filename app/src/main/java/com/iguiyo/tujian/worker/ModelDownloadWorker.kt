@@ -1,11 +1,14 @@
 package com.iguiyo.tujian.worker
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -60,9 +63,13 @@ class ModelDownloadWorker(
 
         ModelDownloadManager.update(workName) { it.copy(status = DownloadStatus.RUNNING, error = null) }
 
+        // 通知权限前置检查：Android 13+ 用户拒授权后直接 setForeground 会抛 SecurityException 导致闪退。
+        // 无权限时降级为纯后台下载，WorkManager 任务仍可执行，只是没有前台通知。
+        val canShowNotification = notificationAllowed()
+        if (canShowNotification) runCatching { setForeground(createForegroundInfo(displayName, 0)) }
+
         return try {
-            setForeground(createForegroundInfo(displayName, 0))
-            download(url, part, workName, displayName)
+            download(url, part, workName, displayName, canShowNotification)
 
             val actualSha = if (expectedSha.isNotBlank()) FileUtils.sha256(part) else null
             if (expectedSha.isNotBlank() && !actualSha.equals(expectedSha, ignoreCase = true)) {
@@ -124,7 +131,13 @@ class ModelDownloadWorker(
         }
     }
 
-    private suspend fun download(url: String, part: File, workName: String, displayName: String) {
+    private suspend fun download(
+        url: String,
+        part: File,
+        workName: String,
+        displayName: String,
+        canShowNotification: Boolean
+    ) {
         withContext(Dispatchers.IO) {
             var existing = if (part.exists()) part.length() else 0L
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -172,8 +185,10 @@ class ModelDownloadWorker(
                                 setProgressAsync(
                                     workDataOf("downloaded" to downloaded, "total" to total)
                                 )
-                                val percent = if (total > 0) (downloaded * 100 / total).toInt() else 0
-                                setForeground(createForegroundInfo(displayName, percent))
+                                if (canShowNotification) {
+                                    val percent = if (total > 0) (downloaded * 100 / total).toInt() else 0
+                                    runCatching { setForeground(createForegroundInfo(displayName, percent)) }
+                                }
                             }
                         }
                         output.flush()
@@ -183,6 +198,16 @@ class ModelDownloadWorker(
                 connection.disconnect()
             }
         }
+    }
+
+    /** Android 13+ 需要 POST_NOTIFICATIONS 动态权限，否则 startForeground 会抛 SecurityException */
+    private fun notificationAllowed(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else true
     }
 
     private fun createForegroundInfo(displayName: String, percent: Int): ForegroundInfo {
