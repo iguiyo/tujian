@@ -45,9 +45,19 @@ class ModelDownloadWorker(
         val quantization = inputData.getString("quantization").orEmpty()
         val paramSize = inputData.getString("paramSize").orEmpty()
 
+        android.util.Log.i("ModelDownloadWorker", "▶ 开始下载: $displayName")
+        android.util.Log.i("ModelDownloadWorker", "  url=$url")
+        android.util.Log.i("ModelDownloadWorker", "  fileName=$fileName")
+
         val dir = FileUtils.dir(applicationContext, FileUtils.DIR_MODELS)
         val target = File(dir, fileName)
         val part = File(dir, "$fileName.part")
+
+        android.util.Log.i("ModelDownloadWorker", "  dir=${dir.absolutePath} exists=${dir.exists()}")
+        if (!dir.exists()) {
+            dir.mkdirs()
+            android.util.Log.i("ModelDownloadWorker", "  mkdirs result=${dir.exists()}")
+        }
 
         if (target.exists() && target.length() > 0) {
             saveModel(target, displayName, url, expectedSha, quantization, paramSize)

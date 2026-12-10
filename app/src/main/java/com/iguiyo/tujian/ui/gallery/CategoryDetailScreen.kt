@@ -113,6 +113,7 @@ fun CategoryDetailScreen(
     var refreshKey by remember { mutableIntStateOf(0) }
     var videoPreview by remember { mutableStateOf<java.io.File?>(null) }
     var audioPreview by remember { mutableStateOf<java.io.File?>(null) }
+    var imagePreview by remember { mutableStateOf<java.io.File?>(null) }
 
     LaunchedEffect(categoryId, rangeDays, refreshKey, records.size) {
         val to = DateUtils.startOfToday()
@@ -199,7 +200,8 @@ fun CategoryDetailScreen(
                     onEdit = { navController.navigate(Routes.recordEdit(categoryId, it.id)) },
                     onDelete = { deleteTarget = it },
                     onVideoClick = { videoPreview = it },
-                    onAudioClick = { audioPreview = it }
+                    onAudioClick = { audioPreview = it },
+                    onImageClick = { imagePreview = it }
                 )
             } else {
                 StatPanel(
@@ -228,19 +230,53 @@ fun CategoryDetailScreen(
         )
     }
 
-    // 内嵌视频播放器
+    // ===== 全屏图片预览 =====
+    imagePreview?.let { imageFile ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable { imagePreview = null },
+            contentAlignment = Alignment.Center
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    android.widget.ImageView(ctx).apply {
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        runCatching { setImageURI(Uri.fromFile(imageFile)) }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            // 关闭按钮
+            IconButton(
+                onClick = { imagePreview = null },
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭", tint = Color.White)
+            }
+        }
+    }
+
+    // ===== 全屏视频播放器 =====
     videoPreview?.let { videoFile ->
-        AlertDialog(
-            onDismissRequest = { videoPreview = null },
-            title = { Text("视频预览") },
-            text = {
-                VideoPlayerDialogBody(
-                    videoFile = videoFile,
-                    context = context
-                )
-            },
-            confirmButton = { TextButton(onClick = { videoPreview = null }) { Text("关闭") } }
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            VideoPlayerFullscreen(
+                videoFile = videoFile,
+                context = context,
+                onClose = { videoPreview = null }
+            )
+            IconButton(
+                onClick = { videoPreview = null },
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭", tint = Color.White)
+            }
+        }
     }
 
     // 内嵌音频播放器
@@ -266,7 +302,8 @@ private fun RecordList(
     onEdit: (CategoryRecord) -> Unit,
     onDelete: (CategoryRecord) -> Unit,
     onVideoClick: (java.io.File) -> Unit = {},
-    onAudioClick: (java.io.File) -> Unit = {}
+    onAudioClick: (java.io.File) -> Unit = {},
+    onImageClick: (java.io.File) -> Unit = {}
 ) {
     if (records.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -291,7 +328,7 @@ private fun RecordList(
                 )
             }
             items(dayRecords, key = { it.id }) { record ->
-                RecordCard(record, fields, onEdit, onDelete, onVideoClick, onAudioClick)
+                RecordCard(record, fields, onEdit, onDelete, onVideoClick, onAudioClick, onImageClick)
             }
         }
     }
@@ -304,7 +341,8 @@ private fun RecordCard(
     onEdit: (CategoryRecord) -> Unit,
     onDelete: (CategoryRecord) -> Unit,
     onVideoClick: (java.io.File) -> Unit = {},
-    onAudioClick: (java.io.File) -> Unit = {}
+    onAudioClick: (java.io.File) -> Unit = {},
+    onImageClick: (java.io.File) -> Unit = {}
 ) {
     Card(
         shape = RoundedCornerShape(14.dp),
@@ -375,13 +413,13 @@ private fun RecordCard(
                     }
                 }
 
-                // 图片：3列网格
+                // 图片：全屏预览
                 if (images.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     MediaThumbnailGrid(
                         paths = images,
                         context = context,
-                        onClickFile = { f -> openMedia(context, f, "image/*") }
+                        onClickFile = { f -> onImageClick(f) }
                     )
                 }
 
@@ -663,35 +701,38 @@ private suspend fun createGalleryAnalysisSession(categoryName: String, records: 
     return sid
 }
 
-/** Dialog 里的内嵌 VideoView + MediaController */
+/** 全屏视频播放器（VideoView + MediaController，时间轴可拖拽 seekbar） */
 @Composable
-private fun VideoPlayerDialogBody(
+private fun VideoPlayerFullscreen(
     videoFile: java.io.File,
-    context: android.content.Context
+    context: android.content.Context,
+    onClose: () -> Unit
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
+        modifier = Modifier.fillMaxSize()
     ) {
         AndroidView(
             factory = { ctx ->
-                VideoView(ctx).apply {
-                    val controller = MediaController(ctx).apply { setAnchorView(this) }
-                    setMediaController(controller)
+                VideoView(ctx).also { vv ->
+                    val controller = MediaController(ctx, false)
+                    controller.setAnchorView(vv)
+                    controller.setMediaPlayer(vv)
+                    vv.setMediaController(controller)
                     runCatching {
                         val uri = FileProvider.getUriForFile(
-                            ctx,
-                            "${ctx.packageName}.fileprovider",
-                            videoFile
+                            ctx, "${ctx.packageName}.fileprovider", videoFile
                         )
-                        setVideoURI(uri)
+                        vv.setVideoURI(uri)
                     }
-                    setOnPreparedListener {
-                        controller.setAnchorView(this)
-                        start()
+                    vv.setOnPreparedListener {
+                        val lp = vv.layoutParams
+                        lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        lp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        vv.layoutParams = lp
+                        controller.setAnchorView(vv)
+                        vv.start()
                     }
-                    setOnErrorListener { _, _, _ -> true }
+                    vv.setOnErrorListener { _, _, _ -> true }
                 }
             },
             modifier = Modifier.fillMaxSize()
