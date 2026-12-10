@@ -121,6 +121,25 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit, source) { doSearch("qwen") }
 
+    // 所有 GGUF 文件列表都拉完后，按 RAM 推荐等级重新排序（有匹配推荐量化等级的仓库排最前）
+    LaunchedEffect(filesMap.size, results.size, ramRec.tag) {
+        if (results.isEmpty()) return@LaunchedEffect
+        // 检查是否所有仓库都已拉完文件
+        if (results.all { !filesLoadingMap.containsKey(it.repoId) }) {
+            results = results.sortedByDescending { preview ->
+                val files = filesMap[preview.repoId] ?: return@sortedByDescending 0
+                if (files.isEmpty()) return@sortedByDescending 0
+                val hasRec = files.any { it.fileName.contains(ramRec.tag, ignoreCase = true) }
+                val hasAnyQ = files.any { it.fileName.contains("Q", ignoreCase = true) }
+                when {
+                    hasRec -> 3
+                    hasAnyQ -> 2
+                    else -> 1
+                }
+            }
+        }
+    }
+
     fun startDownload(preview: HfModelPreview, gguf: HfGgufFile) {
         val finalUrl = source.resolveUrl(preview.repoId, gguf.fileName)
         ModelDownloadManager.start(

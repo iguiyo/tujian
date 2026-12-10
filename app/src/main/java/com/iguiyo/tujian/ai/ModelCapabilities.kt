@@ -73,8 +73,8 @@ data class ModelCapabilities(
                 else -> 2048
             }
             return ModelCapabilities(
-                supportsVision = hasVision,
-                supportsVideo = false, // llama.cpp vision 支持静态图，视频帧序列太复杂
+                supportsVision = true, // 本地也允许加号（LlamaEngine 自动降级为文本描述）
+                supportsVideo = false,
                 supportsAudioInput = false,
                 supportsLongContext = paramB >= 7,
                 contextSizeHint = ctxGuess

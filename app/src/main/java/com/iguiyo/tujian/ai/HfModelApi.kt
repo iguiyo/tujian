@@ -73,28 +73,25 @@ object HfModelApi {
         val base = baseUrlFor(source)
         val url = when (source) {
             ModelSource.HUGGING_FACE, ModelSource.HF_MIRROR ->
-                "$base/api/models/${java.net.URLEncoder.encode(repoId, "UTF-8")}"
+                "$base/api/models/${java.net.URLEncoder.encode(repoId, "UTF-8")}/tree/main"
             ModelSource.MODEL_SCOPE ->
-                "$base/api/v1/models/${java.net.URLEncoder.encode(repoId, "UTF-8")}"
+                "$base/api/v1/models/${java.net.URLEncoder.encode(repoId, "UTF-8")}/revisions/master/files"
         }
         runCatching {
-            val o = getJsonObject(url)
-            val siblings = o.optJSONArray("siblings")
-                ?: o.optJSONArray("files")
-                ?: return@withContext emptyList<HfGgufFile>()
+            val arr = getJsonArray(url)
             val result = ArrayList<HfGgufFile>()
-            for (i in 0 until siblings.length()) {
-                val s = siblings.getJSONObject(i)
-                val name = s.optString("rfilename", s.optString("Name", ""))
-                if (name.endsWith(".gguf", ignoreCase = true)) {
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val type = o.optString("type", "")
+                val path = o.optString("path", "")
+                if (type == "file" && path.endsWith(".gguf", ignoreCase = true)) {
                     result += HfGgufFile(
-                        fileName = name,
-                        sizeBytes = s.optLong("size", s.optLong("Size", 0L))
+                        fileName = path.substringAfterLast('/'),
+                        sizeBytes = o.optLong("size", 0L)
                     )
                 }
             }
-            result.sortBy { it.fileName }
-            result
+            result.sortedBy { it.fileName }
         }.getOrElse { emptyList() }
     }
 
