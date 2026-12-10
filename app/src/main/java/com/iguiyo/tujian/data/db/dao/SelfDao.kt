@@ -73,8 +73,8 @@ interface SelfDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertConsultClient(c: ConsultClient): Long
     @Delete suspend fun deleteConsultClient(c: ConsultClient)
-    @Query("SELECT * FROM self_consult_project WHERE clientId = :cid ORDER BY createdAt DESC")
-    fun consultProjectsOf(cid: Long): Flow<List<ConsultProject>>
+    @Query("SELECT * FROM self_consult_project WHERE clientName = :clientName ORDER BY createdAt DESC")
+    fun consultProjectsOf(clientName: String): Flow<List<ConsultProject>>
     @Query("SELECT * FROM self_consult_project ORDER BY status ASC, createdAt DESC")
     fun consultProjectsAll(): Flow<List<ConsultProject>>
     @Insert(onConflict = OnConflictStrategy.REPLACE)

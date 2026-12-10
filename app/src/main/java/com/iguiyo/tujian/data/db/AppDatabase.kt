@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
         GameItem::class,
         GameRecord::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -232,6 +232,32 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // ★ ConsultProject 去掉外键约束，clientId(Long) → clientName(String)
+                // 先查旧表里 clientId 对应的客户名，重建表
+                db.execSQL("ALTER TABLE self_consult_project RENAME TO _consult_project_old")
+                db.execSQL("""
+                    CREATE TABLE self_consult_project (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        clientName TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        amount REAL NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL)
+                """)
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_self_consult_project_clientName ON self_consult_project(clientName)")
+                // 从旧表迁移：通过 clientId JOIN 客户表拿到名字
+                db.execSQL("""
+                    INSERT INTO self_consult_project (id, clientName, name, amount, status, createdAt)
+                    SELECT op.id, COALESCE(c.name, '') as clientName, op.name, op.amount, op.status, op.createdAt
+                    FROM _consult_project_old op
+                    LEFT JOIN self_consult_client c ON op.clientId = c.id
+                """)
+                db.execSQL("DROP TABLE _consult_project_old")
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -239,7 +265,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .addCallback(seedCallback)
                     .fallbackToDestructiveMigration()
                     .build()

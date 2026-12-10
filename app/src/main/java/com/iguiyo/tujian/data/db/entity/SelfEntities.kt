@@ -132,12 +132,11 @@ data class ConsultClient(
 
 @Entity(
     tableName = "self_consult_project",
-    foreignKeys = [ForeignKey(entity = ConsultClient::class, parentColumns = ["id"], childColumns = ["clientId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("clientId")]
+    indices = [Index("clientName")]
 )
 data class ConsultProject(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val clientId: Long,
+    val clientName: String = "",
     val name: String,
     val amount: Double = 0.0,
     val status: String = "进行中",

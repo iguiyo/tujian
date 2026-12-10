@@ -67,7 +67,7 @@ fun ConsultScreen(navController: NavHostController) {
     val monthStart = DateUtils.startOfMonth(DateUtils.startOfToday())
     val monthIncome = incomes.filter { it.date >= monthStart }.sumOf { it.amount }
     val unpaidIncome = incomes.filter { !it.received }.sumOf { it.amount }
-    val activeClients = projects.filter { it.status == "进行中" }.mapNotNull { p -> clients.find { c -> c.id == p.clientId } }.distinct()
+    val activeClients = projects.filter { it.status == "进行中" }.map { it.clientName }.distinct()
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("🤝 咨询工作") }, navigationIcon = {
@@ -105,9 +105,8 @@ fun ConsultScreen(navController: NavHostController) {
                 }
                 "project" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(projects) { p ->
-                        val client = clients.find { it.id == p.clientId }
                         Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(client?.name ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(p.clientName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             Text("¥${"%.0f".format(p.amount)}", fontWeight = FontWeight.Bold)
                             TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertConsultProject(p.copy(status = if (p.status == "进行中") "已结束" else "进行中")) } }) { Text(p.status) }
                             IconButton(onClick = { editingProject = p }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
@@ -188,9 +187,7 @@ fun ConsultScreen(navController: NavHostController) {
             when (tab) {
                 "client" -> onSave(ConsultClient(name = name.ifBlank { "未命名" }, industry = industry, note = note))
                 "project" -> {
-                    val existing = clients.firstOrNull { it.name == clientName }
-                    val cid = existing?.id ?: 0L
-                    onSave(ConsultProject(clientId = cid, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0))
+                    onSave(ConsultProject(clientName = clientName, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0))
                 }
                 "income" -> onSave(ConsultIncome(date = DateUtils.startOfToday(), client = clientName, project = projectName, amount = amount.toDoubleOrNull() ?: 0.0))
             }
