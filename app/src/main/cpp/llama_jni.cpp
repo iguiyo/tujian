@@ -54,7 +54,7 @@ Java_com_iguiyo_tujian_ai_LlamaNative_init(
     ctxParams.n_ctx = static_cast<uint32_t>(contextSize);
     ctxParams.n_threads = threads;
     ctxParams.n_threads_batch = threads;
-    handle->ctx = llama_new_context_with_model(handle->model, ctxParams);
+    handle->ctx = llama_init_from_model(handle->model, ctxParams);
     if (handle->ctx == nullptr) {
         LOGE("create context failed");
         llama_model_free(handle->model);
@@ -106,7 +106,7 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generate(
     }
 
     llama_sampler *sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, repeatPenalty, 0.0f, 0.0f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, repeatPenalty, 0.0f, 0.0f, 0.0f));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_k(topK));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_p(topP, 1));
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));

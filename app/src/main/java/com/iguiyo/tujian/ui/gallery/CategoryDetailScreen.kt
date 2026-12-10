@@ -1,5 +1,8 @@
 package com.iguiyo.tujian.ui.gallery
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,20 +10,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,9 +51,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
@@ -59,12 +70,15 @@ import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.ColorTag
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
+import com.iguiyo.tujian.ui.components.LocalImage
 import com.iguiyo.tujian.ui.components.MiniLineChart
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.util.DateUtils
+import com.iguiyo.tujian.util.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -233,26 +247,89 @@ private fun RecordCard(
                     )
                 }
             }
+            val context = androidx.compose.ui.platform.LocalContext.current
             if (fields.isEmpty()) {
                 Text("该栏目还没有配置字段", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
+                // 先聚合所有媒体
+                val images = mutableListOf<String>()
+                val videos = mutableListOf<String>()
+                val audios = mutableListOf<String>()
+
                 fields.forEach { field ->
                     val value = record.values.of(field.id) ?: return@forEach
-                    val line = fieldSummary(field, value)
-                    if (line != null) {
-                        if (field.fieldType == FieldType.QUALITY && value.qualityLabel != null) {
-                            ColorTag(
-                                text = value.qualityLabel,
-                                color = value.qualityColor ?: 0xFF2F5D50
+                    when (field.fieldType) {
+                        FieldType.IMAGE -> images.addAll(value.mediaPaths)
+                        FieldType.VIDEO -> videos.addAll(value.mediaPaths)
+                        FieldType.AUDIO -> audios.addAll(value.mediaPaths)
+                        FieldType.QUALITY -> {
+                            if (value.qualityLabel != null) {
+                                ColorTag(
+                                    text = value.qualityLabel,
+                                    color = value.qualityColor ?: 0xFF2F5D50
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                        }
+                        else -> {
+                            val line = fieldSummary(field, value)
+                            if (line != null) {
+                                Text(
+                                    "${field.name}：$line",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 图片：3列网格
+                if (images.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    MediaThumbnailGrid(
+                        paths = images,
+                        context = context,
+                        onClickFile = { f -> openMedia(context, f, "image/*") }
+                    )
+                }
+
+                // 视频：3列网格 + 播放图标
+                if (videos.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    MediaThumbnailGrid(
+                        paths = videos,
+                        context = context,
+                        isVideo = true,
+                        onClickFile = { f -> openMedia(context, f, "video/*") }
+                    )
+                }
+
+                // 音频：列表行
+                if (audios.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    audios.forEach { path ->
+                        val file = FileUtils.resolve(context, path)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { openMedia(context, file, "audio/*") }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.PlayArrow,
+                                contentDescription = "播放",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
                             )
-                            Spacer(Modifier.height(4.dp))
-                        } else {
+                            Spacer(Modifier.size(8.dp))
                             Text(
-                                "${field.name}：$line",
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(vertical = 1.dp)
+                                file.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -376,3 +453,65 @@ private fun StatItem(label: String, value: String) {
 private fun formatNumber(value: Double): String =
     if (value == value.toLong().toDouble()) value.toLong().toString()
     else String.format(Locale.getDefault(), "%.1f", value)
+
+/** 3 列媒体缩略图网格 */
+@Composable
+private fun MediaThumbnailGrid(
+    paths: List<String>,
+    context: android.content.Context,
+    isVideo: Boolean = false,
+    onClickFile: (File) -> Unit = {}
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        userScrollEnabled = false,
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            items(paths, key = { it }) { path ->
+                val file = FileUtils.resolve(context, path)
+                Box(
+                    modifier = Modifier
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onClickFile(file) }
+                ) {
+                    LocalImage(
+                        relativePath = path,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (isVideo) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0x80000000)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
+/** 用系统默认应用打开媒体文件（图片/视频/音频） */
+private fun openMedia(context: android.content.Context, file: File, mimeType: String) {
+    if (!file.exists()) return
+    val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}

@@ -1,6 +1,7 @@
 package com.iguiyo.tujian.ui.plan
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,16 +59,23 @@ import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
+import com.iguiyo.tujian.data.model.AiMode
 import com.iguiyo.tujian.data.model.CycleType
+import com.iguiyo.tujian.data.model.MessageRole
 import com.iguiyo.tujian.data.repo.PlanStats
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
+import com.iguiyo.tujian.ui.components.LocalImage
 import com.iguiyo.tujian.ui.components.MiniLineChart
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.util.CsvUtils
 import com.iguiyo.tujian.util.DateUtils
+import com.iguiyo.tujian.util.FileUtils
+import com.iguiyo.tujian.util.PdfExporter
+import com.iguiyo.tujian.util.WordExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,6 +150,42 @@ fun PlanDetailScreen(
                             DropdownMenuItem(
                                 text = { Text("导出 CSV") },
                                 onClick = { menuOpen = false; exportCsv(context, currentPlan, checkIns) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("导出 Word") },
+                                onClick = {
+                                    menuOpen = false
+                                    runCatching {
+                                        val file = WordExporter.export(context, currentPlan, checkIns)
+                                        WordExporter.share(context, file)
+                                    }.onFailure { context.toast("导出 Word 失败：${it.message}") }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("导出 PDF") },
+                                onClick = {
+                                    menuOpen = false
+                                    scope.launch {
+                                        runCatching {
+                                            val file = withContext(Dispatchers.IO) {
+                                                PdfExporter.export(context, currentPlan, checkIns)
+                                            }
+                                            PdfExporter.share(context, file)
+                                        }.onFailure { context.toast("导出 PDF 失败：${it.message}") }
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("让 AI 分析") },
+                                onClick = {
+                                    menuOpen = false
+                                    scope.launch {
+                                        val sessionId = withContext(Dispatchers.IO) {
+                                            createAnalysisSession(currentPlan, checkIns)
+                                        }
+                                        navController.navigate(Routes.aiChat(sessionId))
+                                    }
+                                }
                             )
                         }
                     }
@@ -260,30 +305,50 @@ fun PlanDetailScreen(
                             showCheckIn = true
                         }
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    DateUtils.formatDate(check.checkDate),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    listOfNotNull(
-                                        "${formatValue(check.value)}${currentPlan.unit}",
-                                        check.note.takeIf { it.isNotBlank() },
-                                        check.imagePath?.let { "有配图" }
-                                    ).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        Column(Modifier.padding(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        DateUtils.formatDate(check.checkDate),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        listOfNotNull(
+                                            "${formatValue(check.value)}${currentPlan.unit}",
+                                            check.note.takeIf { it.isNotBlank() }
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { deleteTarget = check }) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = "删除",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
-                            IconButton(onClick = { deleteTarget = check }) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = "删除",
-                                    tint = MaterialTheme.colorScheme.error
+                            check.imagePath?.let { path ->
+                                val ctx = LocalContext.current
+                                Spacer(Modifier.height(8.dp))
+                                LocalImage(
+                                    relativePath = path,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(100.dp)
+                                        .clickable {
+                                            val file = FileUtils.resolve(ctx, path)
+                                            if (file.exists()) {
+                                                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+                                                ctx.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(uri, "image/*")
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                })
+                                            }
+                                        }
                                 )
                             }
                         }
@@ -434,4 +499,51 @@ private fun exportCsv(context: android.content.Context, plan: PlanGoal, checkIns
         }
         context.startActivity(Intent.createChooser(intent, "导出计划记录"))
     }.onFailure { context.toast("导出失败：${it.message}") }
+}
+
+/**
+ * 创建一个新的 AI 分析会话：把打卡记录拼成 prompt，直接插入为第一条用户消息，
+ * ChatScreen 打开后会自动从数据库拉到这条消息并发送。
+ */
+private suspend fun createAnalysisSession(plan: PlanGoal, checkIns: List<PlanCheckIn>): Long {
+    val sorted = checkIns.sortedBy { it.checkDate }
+    val recordsText = if (sorted.isEmpty()) {
+        "（暂无打卡记录）"
+    } else {
+        sorted.joinToString("\n") { check ->
+            buildString {
+                append(DateUtils.format(check.checkDate))
+                append("  ${formatValue(check.value)}${plan.unit}")
+                if (check.note.isNotBlank()) append("  备注：${check.note}")
+            }
+        }
+    }
+    val completedDays = sorted.map { DateUtils.startOfDay(it.checkDate) }.distinct().size
+    val prompt = buildString {
+        appendLine("你好，请帮我分析一下我在「${plan.icon} ${plan.name}」这个计划上的打卡情况。")
+        appendLine()
+        appendLine("📊 基本信息：")
+        appendLine("- 计划名称：${plan.name}")
+        appendLine("- 追踪类型：${plan.trackType}")
+        appendLine("- 目标：${formatValue(plan.targetValue)}${plan.unit}")
+        appendLine("- 累计 $completedDays 天有打卡，共 ${sorted.size} 条记录")
+        if (plan.note.isNotBlank()) appendLine("- 备注：${plan.note}")
+        appendLine()
+        appendLine("📝 打卡明细：")
+        appendLine(recordsText)
+        appendLine()
+        appendLine("请给我：")
+        appendLine("1. 趋势分析（是否在进步、哪些天表现好/差）")
+        appendLine("2. 达成率评估和主要问题")
+        appendLine("3. 下一阶段具体、可执行的改进建议")
+        appendLine("4. 一段鼓励的话，让我继续坚持 💪")
+    }
+
+    val sessionId = AppGraph.aiRepository.createSession(
+        title = "分析：${plan.name}",
+        mode = AiMode.CLOUD,
+        modelName = "云端模型"
+    )
+    AppGraph.aiRepository.addMessage(sessionId, MessageRole.USER, prompt)
+    return sessionId
 }

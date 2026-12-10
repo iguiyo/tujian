@@ -4,13 +4,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- 黑色圆角方框 -->
     <path
-        android:fillColor="#F3EBDD"
-        android:pathData="M32,30h44a4,4 0,0 1,4 4v40a4,4 0,0 1,-4 4h-44a4,4 0,0 1,-4 -4v-40a4,4 0,0 1,4 -4z" />
-    <path
-        android:fillColor="#2F5D50"
-        android:pathData="M38,38h32v4h-32z M38,48h32v3h-32z M38,57h22v3h-22z" />
-    <path
-        android:fillColor="#C9A227"
-        android:pathData="M38,66l6,6 12,-14 3,3 -15,17 -9,-9z" />
+        android:fillColor="#000000"
+        android:pathData="M20,20 L88,20 A12,12 0 0 1 100,32 L100,76 A12,12 0 0 1 88,88 L20,88 A12,12 0 0 1 8,76 L8,32 A12,12 0 0 1 20,20 Z" />
+
+    <!-- stylized 白色 G 字母（24dp viewBox 居中缩放到 ~72dp 区域） -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="2.8" android:scaleY="2.8">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M12,4C7.58,4 4,7.58 4,12s3.58,8 8,8 8,-3.58 8,-8h-3c0,2.76 -2.24,5 -5,5s-5,-2.24 -5,-5 2.24,-5 5,-5c1.86,0 3.49,1.02 4.32,2.5H14v2h5V5h-3v1.52C14.88,5.57 13.5,4.8 12,4z" />
+    </group>
 </vector>

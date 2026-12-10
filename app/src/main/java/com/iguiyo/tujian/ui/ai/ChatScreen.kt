@@ -1,5 +1,11 @@
 package com.iguiyo.tujian.ui.ai
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,13 +15,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -226,7 +235,7 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
     val isUser = role == MessageRole.USER
     val container = when (role) {
         MessageRole.USER -> MaterialTheme.colorScheme.primary
-        MessageRole.ASSISTANT -> MaterialTheme.colorScheme.surfaceVariant
+        MessageRole.ASSISTANT -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
         MessageRole.ERROR -> Color(0xFFFFE5E5)
     }
     val contentColor = when (role) {
@@ -235,32 +244,48 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
         MessageRole.ERROR -> Color(0xFFB3261E)
     }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
         Surface(
             color = container,
-            shape = RoundedCornerShape(
-                topStart = 14.dp,
-                topEnd = 14.dp,
-                bottomStart = if (isUser) 14.dp else 4.dp,
-                bottomEnd = if (isUser) 4.dp else 14.dp
-            ),
+            shape = RoundedCornerShape(20.dp),
+            shadowElevation = if (isUser) 2.dp else 0.dp,
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
-            Text(
-                text = if (role == MessageRole.ERROR) "⚠️ $content" else content,
-                color = contentColor,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-            )
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(
+                    text = if (role == MessageRole.ERROR) "⚠️ $content" else content,
+                    color = contentColor,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (streaming && content.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    StreamingDots(color = contentColor)
+                }
+            }
         }
-        if (streaming) {
-            Spacer(Modifier.size(4.dp))
+    }
+}
+
+@Composable
+private fun StreamingDots(color: Color) {
+    val infiniteTransition = rememberInfiniteTransition(label = "streaming")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(0, 150, 300).forEach { delayMs ->
+            val alpha by infiniteTransition.animateFloat(
+                initialValue = 0.2f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 600, easing = LinearEasing, delayMillis = delayMs),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "dot_$delayMs"
+            )
             Box(
                 modifier = Modifier
-                    .size(8.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                    .size(7.dp)
+                    .background(color.copy(alpha = alpha), CircleShape)
             )
         }
     }
