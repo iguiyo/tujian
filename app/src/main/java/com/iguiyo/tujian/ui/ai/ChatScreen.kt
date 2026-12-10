@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -76,9 +82,14 @@ import com.iguiyo.tujian.data.model.MessageRole
 import com.iguiyo.tujian.ui.components.ModeBadgeCloud
 import com.iguiyo.tujian.ui.components.ModeBadgeLocal
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.util.GenStats
+import com.iguiyo.tujian.util.RuntimeStats
+import com.iguiyo.tujian.util.SystemStats
+import com.iguiyo.tujian.util.ThinkSplitter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -86,6 +97,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 /** 消息里的图片标记（持久化格式） */
 private val IMG_PATTERN = Regex("""\[IMG:(data:image/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+)\]""")
+/** 思考过程标记 */
+private val THINK_PATTERN = Regex("""\[THINK:([\s\S]*?)\]""")
+/** 生成统计标记 */
+private val STATS_PATTERN = Regex("""\[STATS:([\s\S]*?)\]""")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -101,15 +116,26 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     var streaming by remember { mutableStateOf(false) }
     var streamText by remember { mutableStateOf("") }
+    var streamingStats by remember { mutableStateOf<GenStats?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
+    var addMenuOpen by remember { mutableStateOf(false) }
+
+    // 系统状态（内存/温度），每 2s 刷新
+    var sysStats by remember { mutableStateOf<SystemStats?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            sysStats = withContext(Dispatchers.IO) { RuntimeStats.snapshot(context) }
+            delay(2000)
+        }
+    }
 
     // 本地暂存附件：base64 data URL 列表
     val pendingAttachments = remember { mutableStateListOf<String>() }
 
     LaunchedEffect(sessionId) { session = AppGraph.aiRepository.session(sessionId) }
 
-    // 计算能力（云端按模型名，本地按 mmproj）—— suspend 调用放到 LaunchedEffect 缓存
+    // 计算能力（云端按模型名，本地默认支持 Vision + 多模态 + 文件）
     var capabilities by remember { mutableStateOf(ModelCapabilities(false, false, false, false, 0)) }
     LaunchedEffect(session?.mode, sessionId) {
         val s = session ?: run {
@@ -121,14 +147,12 @@ fun ChatScreen(
                 val cfg = AppGraph.settingsRepository.currentCloud()
                 ModelCapabilities.forCloud(cfg.model)
             }
+            // 本地：不管有没有 mmproj 都给基础能力（图片会降级为文本描述）
             AiMode.LOCAL -> {
                 val loaded = AppGraph.runtimeModelManager.loadedModel
-                if (loaded != null) ModelCapabilities.forLocal(loaded)
-                else {
-                    val first = AppGraph.modelRepository.modelsSnapshot().firstOrNull()
-                    if (first != null) ModelCapabilities.forLocal(first)
-                    else ModelCapabilities(false, false, false, false, 0)
-                }
+                val model = loaded ?: AppGraph.modelRepository.modelsSnapshot().firstOrNull()
+                if (model != null) ModelCapabilities.forLocal(model).copy(supportsVision = true)
+                else ModelCapabilities(true, true, false, true, 0)
             }
         }
     }
@@ -159,7 +183,6 @@ fun ChatScreen(
             val dataUrl = runCatching {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: return@runCatching null
-                // 压缩：超过 1MB 就缩
                 val compressed = compressIfNeeded(bytes)
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 val b64 = Base64.encodeToString(compressed, Base64.NO_WRAP)
@@ -172,15 +195,13 @@ fun ChatScreen(
 
     fun send() {
         val text = input.trim()
-        if (text.isEmpty() && pendingAttachments.isEmpty() || streaming) return
+        if ((text.isEmpty() && pendingAttachments.isEmpty()) || streaming) return
         val currentSession = session ?: return
         input = ""
 
-        // 把附件拼成消息内容和 ChatTurn.parts
         val imgMarkers = pendingAttachments.joinToString(" ") { "[IMG:$it]" }
         val storedContent = if (text.isNotBlank()) "$text\n$imgMarkers".trim() else imgMarkers
 
-        // 构建 parts
         val parts = mutableListOf<MessagePart>()
         if (text.isNotBlank()) parts += MessagePart.Text(text)
         pendingAttachments.forEach { parts += MessagePart.VisionImage(it) }
@@ -189,6 +210,9 @@ fun ChatScreen(
         job = scope.launch {
             streaming = true
             streamText = ""
+            val genStart = System.currentTimeMillis()
+            var totalChars = 0
+            streamingStats = null
             try {
                 AppGraph.aiRepository.addMessage(sessionId, MessageRole.USER, storedContent)
                 if (currentSession.title == "新对话" || currentSession.title == "云端对话" || currentSession.title == "本地对话") {
@@ -211,7 +235,6 @@ fun ChatScreen(
                     val key = AppGraph.settingsRepository.apiKeyOf(config)
                     CloudAiClient.streamChat(config, key, turns)
                 } else {
-                    // 本地模型：图片信息用文本描述降级（"用户发了 N 张图片"）
                     val localTurns = turns.map { t ->
                         if (t.hasImages) {
                             val imgText = "（用户发送了 ${t.parts.filterIsInstance<MessagePart.VisionImage>().size} 张图片）"
@@ -221,13 +244,48 @@ fun ChatScreen(
                     val settings = AppGraph.settingsRepository.current()
                     AppGraph.runtimeModelManager.generate(localTurns, settings)
                 }
-                flow.collect { delta -> streamText += delta }
+                flow.collect { delta ->
+                    streamText += delta
+                    totalChars += delta.length
+                    // 实时更新统计
+                    val elapsed = System.currentTimeMillis() - genStart
+                    streamingStats = GenStats(
+                        outputChars = streamText.length,
+                        elapsedMs = elapsed
+                    )
+                }
+                // 生成完成：切分思考过程
+                val finalElapsed = System.currentTimeMillis() - genStart
+                val (think, answer) = ThinkSplitter.split(streamText)
+                val stats = GenStats(
+                    promptChars = history.sumOf { it.content.length },
+                    outputChars = answer.length,
+                    elapsedMs = finalElapsed,
+                    thinkingMs = 0L
+                )
+                // 存库时用标记包裹
+                val storedAnswer = buildString {
+                    if (think.isNotBlank()) append("[THINK:", think, "]")
+                    append(answer)
+                    append("[STATS:", stats.formatForContent(), "]")
+                }
                 if (streamText.isNotBlank()) {
-                    AppGraph.aiRepository.addMessage(sessionId, MessageRole.ASSISTANT, streamText)
+                    AppGraph.aiRepository.addMessage(sessionId, MessageRole.ASSISTANT, storedAnswer)
                 }
             } catch (e: CancellationException) {
+                val finalElapsed = System.currentTimeMillis() - genStart
+                val (think, answer) = ThinkSplitter.split(streamText)
+                val stats = GenStats(
+                    outputChars = answer.length,
+                    elapsedMs = finalElapsed
+                )
+                val storedAnswer = buildString {
+                    if (think.isNotBlank()) append("[THINK:", think, "]")
+                    append(answer)
+                    append("[STATS:", stats.formatForContent(), "]")
+                }
                 if (streamText.isNotBlank()) {
-                    AppGraph.aiRepository.addMessage(sessionId, MessageRole.ASSISTANT, streamText)
+                    AppGraph.aiRepository.addMessage(sessionId, MessageRole.ASSISTANT, storedAnswer)
                 }
                 throw e
             } catch (e: Exception) {
@@ -239,6 +297,7 @@ fun ChatScreen(
             } finally {
                 streaming = false
                 streamText = ""
+                streamingStats = null
                 session = AppGraph.aiRepository.session(sessionId)
             }
         }
@@ -248,10 +307,23 @@ fun ChatScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(session?.title ?: "对话")
-                        Spacer(Modifier.size(8.dp))
-                        if (session?.mode == AiMode.LOCAL) ModeBadgeLocal() else ModeBadgeCloud()
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(session?.title ?: "对话")
+                            Spacer(Modifier.size(8.dp))
+                            if (session?.mode == AiMode.LOCAL) ModeBadgeLocal() else ModeBadgeCloud()
+                        }
+                        // 系统状态条
+                        sysStats?.let { s ->
+                            val loadingColor = if (s.memPct > 85) Color(0xFFB3261E)
+                                else if (s.memPct > 70) Color(0xFFF57C00)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            Text(
+                                "💾 ${s.usedMemMB}MB/${s.totalMemMB}MB · 🌡️ ${s.temperatureC?.let { "%.0f°C".format(it) } ?: "--"} · ${if (session?.mode == AiMode.LOCAL) "本地·${s.cpuCores}核" else "云端"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = loadingColor
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -260,10 +332,17 @@ fun ChatScreen(
                     }
                 },
                 actions = {
-                    // 能力标签
                     if (capabilities.supportsVision) {
                         Text(
                             "Vision",
+                            modifier = Modifier.padding(end = 8.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    if (streamingStats != null) {
+                        Text(
+                            streamingStats!!.format(),
                             modifier = Modifier.padding(end = 12.dp),
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelSmall
@@ -311,13 +390,39 @@ fun ChatScreen(
                             .padding(8.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        // 加号：只有云端 vision 或本地 mmproj 存在时才显示
-                        if (capabilities.canAttachAnything) {
+                        // 加号：本地和云端都显示
+                        Box {
                             IconButton(
-                                onClick = { imagePicker.launch("image/*") },
+                                onClick = { addMenuOpen = true },
                                 enabled = !streaming
                             ) {
-                                Icon(Icons.Filled.Add, contentDescription = "添加图片")
+                                Icon(Icons.Filled.Add, contentDescription = "添加")
+                            }
+                            DropdownMenu(
+                                expanded = addMenuOpen,
+                                onDismissRequest = { addMenuOpen = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("📷 拍照") },
+                                    onClick = {
+                                        addMenuOpen = false
+                                        imagePicker.launch("image/*")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("🖼️ 从相册选") },
+                                    onClick = {
+                                        addMenuOpen = false
+                                        imagePicker.launch("image/*")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("📄 选文件") },
+                                    onClick = {
+                                        addMenuOpen = false
+                                        imagePicker.launch("*/*")
+                                    }
+                                )
                             }
                         }
                         OutlinedTextField(
@@ -325,9 +430,8 @@ fun ChatScreen(
                             onValueChange = { input = it },
                             modifier = Modifier.weight(1f),
                             placeholder = {
-                                val hint = if (capabilities.supportsVision) "输入消息…（可加图片）"
-                                else if (session?.mode == AiMode.LOCAL) "本地模型不支持图片输入"
-                                else "输入消息…"
+                                val hint = if (session?.mode == AiMode.LOCAL) "本地离线对话（图片会降级为文本）"
+                                    else "输入消息…（支持图片/文字）"
                                 Text(hint)
                             },
                             maxLines = 4,
@@ -362,7 +466,7 @@ fun ChatScreen(
                     )
                     Text(
                         when {
-                            capabilities.supportsVision -> "支持图片输入"
+                            capabilities.supportsVision -> "支持图片 + 文字输入"
                             session?.mode == AiMode.LOCAL -> "纯文本对话"
                             else -> "所有对话记录仅保存在本机"
                         },
@@ -378,7 +482,7 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(messages, key = { it.id }) { message ->
-                    MessageBubble(message.role, message.content)
+                    MessageBubble(message.role, message.content, streaming = false)
                 }
                 if (streamText.isNotEmpty()) {
                     item(key = "streaming") {
@@ -390,7 +494,7 @@ fun ChatScreen(
     }
 }
 
-/** 压缩图片到 1MB 内（jpeg 质量递减） */
+/** 压缩图片到 1MB 内 */
 private suspend fun compressIfNeeded(bytes: ByteArray): ByteArray = withContext(Dispatchers.Default) {
     if (bytes.size <= 1024 * 1024) return@withContext bytes
     val out = ByteArrayOutputStream()
@@ -411,6 +515,22 @@ private fun decodeDataUrl(dataUrl: String): android.graphics.Bitmap? {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
 }
 
+/** 把 GenStats 序列化为可嵌入 content 的短格式 */
+private fun GenStats.formatForContent(): String =
+    "${this.outputChars}|${this.elapsedMs}|${this.speedPerSec.toLong()}"
+
+/** 从 content 解析 GenStats */
+private fun parseGenStats(content: String): GenStats? {
+    val m = STATS_PATTERN.find(content) ?: return null
+    val parts = m.groupValues[1].split("|")
+    return runCatching {
+        GenStats(
+            outputChars = parts.getOrNull(0)?.toIntOrNull() ?: 0,
+            elapsedMs = parts.getOrNull(1)?.toLongOrNull() ?: 0L,
+        )
+    }.getOrNull()
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean = false) {
@@ -425,9 +545,20 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
         MessageRole.ASSISTANT -> MaterialTheme.colorScheme.onSurface
         MessageRole.ERROR -> Color(0xFFB3261E)
     }
-    // 解析出图片标记
-    val images = IMG_PATTERN.findAll(content).map { it.groupValues[1] }.toList()
-    val cleanText = IMG_PATTERN.replace(content, "").trim()
+
+    // 先从 content 里剥离标记
+    val think = ThinkSplitter.split(content).first.ifBlank {
+        THINK_PATTERN.find(content)?.groupValues?.get(1)?.trim().orEmpty()
+    }
+    val stats = parseGenStats(content)
+
+    // 清除标记后的干净内容
+    var cleanContent = THINK_PATTERN.replace(content, "")
+    cleanContent = STATS_PATTERN.replace(cleanContent, "").trim()
+
+    // 解析图片
+    val images = IMG_PATTERN.findAll(cleanContent).map { it.groupValues[1] }.toList()
+    val cleanText = IMG_PATTERN.replace(cleanContent, "").trim()
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -437,9 +568,15 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
             color = container,
             shape = RoundedCornerShape(20.dp),
             shadowElevation = if (isUser) 2.dp else 0.dp,
-            modifier = Modifier.widthIn(max = 300.dp)
+            modifier = Modifier.widthIn(max = 320.dp)
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                // 思考过程折叠区（仅 assistant）
+                if (!isUser && think.isNotBlank()) {
+                    ThinkBlock(think = think, streaming = streaming && ThinkSplitter.hasThink(content))
+                    Spacer(Modifier.height(6.dp))
+                }
+
                 // 图片行
                 if (images.isNotEmpty()) {
                     FlowRow(
@@ -461,17 +598,73 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
                     }
                 }
                 // 文本
-                if (cleanText.isNotBlank() || (streaming && content.isBlank())) {
+                if (cleanText.isNotBlank() || (streaming && cleanContent.isBlank() && think.isBlank())) {
                     Text(
                         text = if (role == MessageRole.ERROR) "⚠️ $content" else cleanText,
                         color = contentColor,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
-                if (streaming && cleanText.isEmpty()) {
+                if (streaming && cleanText.isEmpty() && think.isBlank()) {
                     Spacer(Modifier.height(4.dp))
                     StreamingDots(color = contentColor)
                 }
+
+                // 生成统计
+                if (!isUser && stats != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stats.format(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 可折叠的思考过程区块 */
+@Composable
+private fun ThinkBlock(think: String, streaming: Boolean) {
+    var expanded by remember { mutableStateOf(streaming) }
+    val icon = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown
+    Surface(
+        color = Color(0xFFF5F5F5).copy(alpha = 0.7f),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Gray)
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    if (streaming) "🤔 思考中…" else "🤔 思考过程",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.Gray
+                )
+                if (streaming) {
+                    Spacer(Modifier.size(4.dp))
+                    StreamingDots(color = Color.Gray)
+                }
+            }
+            if (expanded) {
+                Text(
+                    think,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp)
+                        .padding(bottom = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF666666)
+                )
             }
         }
     }
