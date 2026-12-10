@@ -187,7 +187,8 @@ fun ChatScreen(
                 val finalBytes = if (mime.startsWith("image/")) {
                     compressIfNeeded(bytes)
                 } else {
-                    bytes.take(512 * 1024).toByteArray() // 非图片文件截取前 512KB 进对话
+                    val limit = minOf(bytes.size, 512 * 1024)
+                    bytes.copyOfRange(0, limit)
                 }
                 val b64 = Base64.encodeToString(finalBytes, Base64.NO_WRAP)
                 "data:$mime;base64,$b64"

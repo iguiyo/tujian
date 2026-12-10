@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
@@ -35,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,7 +87,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun PlanDetailScreen(
     navController: NavHostController,
@@ -103,6 +106,8 @@ fun PlanDetailScreen(
     var deleteTarget by remember { mutableStateOf<PlanCheckIn?>(null) }
     var monthCursor by remember { mutableLongStateOf(DateUtils.startOfToday()) }
     var menuOpen by remember { mutableStateOf(false) }
+    var imagePreview by remember { mutableStateOf<File?>(null) }
+    var videoPreview by remember { mutableStateOf<File?>(null) }
 
     val currentPlan = plan
     LaunchedEffect(currentPlan?.id, rangeDays, checkIns.size) {
@@ -331,27 +336,49 @@ fun PlanDetailScreen(
                                     )
                                 }
                             }
-                            check.imagePath?.let { path ->
-                                val ctx = LocalContext.current
+                            // 媒体缩略图区（和图鉴一致）
+                            val mediaPaths = buildList {
+                                check.imagePath?.let { add(it to "image") }
+                                check.videoPath?.let { add(it to "video") }
+                            }
+                            if (mediaPaths.isNotEmpty()) {
                                 Spacer(Modifier.height(8.dp))
-                                LocalImage(
-                                    relativePath = path,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(100.dp)
-                                        .clickable {
-                                            val file = FileUtils.resolve(ctx, path)
-                                            if (file.exists()) {
-                                                runCatching {
-                                                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-                                                    ctx.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                                                        setDataAndType(uri, "image/*")
-                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    })
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    mediaPaths.forEach { (path, type) ->
+                                        val file = FileUtils.resolve(context, path)
+                                        if (file.exists()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(80.dp)
+                                                    .aspectRatio(1f)
+                                                    .clickable {
+                                                        if (type == "image") imagePreview = file
+                                                        else videoPreview = file
+                                                    }
+                                            ) {
+                                                LocalImage(
+                                                    relativePath = path,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                if (type == "video") {
+                                                    Surface(
+                                                        color = Color(0x80000000),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        modifier = Modifier.align(Alignment.Center)
+                                                    ) {
+                                                        Text(
+                                                            "▶",
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            color = Color.White
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
-                                )
+                                    }
+                                }
                             }
                         }
                     }
@@ -382,6 +409,74 @@ fun PlanDetailScreen(
             },
             onDismiss = { deleteTarget = null }
         )
+    }
+
+    // ===== 全屏图片预览（和图鉴一致） =====
+    imagePreview?.let { imageFile ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInteropFilter { true },
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    android.widget.ImageView(ctx).apply {
+                        setImageBitmap(android.graphics.BitmapFactory.decodeFile(imageFile.absolutePath))
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            IconButton(
+                onClick = { imagePreview = null },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .background(Color(0x80000000), CircleShape)
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
+            }
+        }
+    }
+
+    // ===== 全屏视频播放器（和图鉴一致） =====
+    videoPreview?.let { videoFile ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInteropFilter { true }
+        ) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    android.widget.VideoView(ctx).also { vv ->
+                        val controller = android.widget.MediaController(ctx, false)
+                        controller.setAnchorView(vv)
+                        controller.setMediaPlayer(vv)
+                        vv.setMediaController(controller)
+                        runCatching {
+                            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", videoFile)
+                            vv.setVideoURI(uri)
+                        }
+                        vv.setOnPreparedListener {
+                            vv.start()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            IconButton(
+                onClick = { videoPreview = null },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .background(Color(0x80000000), CircleShape)
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
+            }
+        }
     }
 }
 

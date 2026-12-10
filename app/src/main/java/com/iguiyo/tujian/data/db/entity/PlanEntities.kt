@@ -48,5 +48,7 @@ data class PlanCheckIn(
     val note: String = "",
     /** 可选配图相对路径 */
     val imagePath: String? = null,
+    /** 可选配视频相对路径 */
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
