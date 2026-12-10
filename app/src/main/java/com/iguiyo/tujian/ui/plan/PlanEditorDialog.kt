@@ -41,6 +41,45 @@ import com.iguiyo.tujian.data.model.CycleType
 import com.iguiyo.tujian.data.model.TrackType
 import java.util.Locale
 
+/** 构建"达标规则"预览文本，让用户在创建计划时就能看懂怎么才算达标 */
+fun buildGoalPreview(
+    trackType: TrackType,
+    cycleType: CycleType,
+    targetRaw: String,
+    unit: String
+): String {
+    val cycleScope = when (cycleType) {
+        CycleType.NONE -> "累计达"
+        CycleType.DAILY -> "当日累计"
+        CycleType.WEEKLY -> "周期累计"
+    }
+    val target = when (trackType) {
+        TrackType.BOOLEAN -> {
+            // 布尔固定目标 1
+            "$cycleScope ≥ 1 次打卡"
+        }
+        TrackType.DURATION -> {
+            val t = targetRaw.toDoubleOrNull() ?: 1.0
+            val u = unit.ifBlank { "分钟" }
+            "$cycleScope ≥ ${fmtNum(t)} $u"
+        }
+        TrackType.COUNT -> {
+            val t = targetRaw.toDoubleOrNull() ?: 1.0
+            val u = unit.ifBlank { "次" }
+            "$cycleScope ≥ ${fmtNum(t)} $u"
+        }
+        TrackType.CUSTOM -> {
+            val t = targetRaw.toDoubleOrNull() ?: 1.0
+            val u = unit.ifBlank { "" }
+            "$cycleScope ≥ ${fmtNum(t)} $u".trimEnd()
+        }
+    }
+    return target.trim()
+}
+
+private fun fmtNum(d: Double): String =
+    if (d == d.toLong().toDouble()) d.toLong().toString() else String.format(Locale.getDefault(), "%.2f", d)
+
 val planPalette = listOf(
     0xFF2F5D50, 0xFF1F6FEB, 0xFFB3261E, 0xFFC9A227,
     0xFF7B3FA0, 0xFF2E8B57, 0xFFE07A1F, 0xFF6B7280
@@ -216,6 +255,13 @@ fun PlanEditorDialog(
                     enabled = trackType != TrackType.BOOLEAN,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
+                )
+                // 达标规则预览：让用户明白"怎么才算达标"
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "达标规则：${buildGoalPreview(trackType, cycleType, target, unit)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = note,

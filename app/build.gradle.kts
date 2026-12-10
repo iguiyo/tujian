@@ -13,8 +13,8 @@ android {
         applicationId = "com.iguiyo.tujian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.3"
         vectorDrawables.useSupportLibrary = true
         resourceConfigurations += listOf("zh", "en")
     }
@@ -48,13 +48,20 @@ android {
 
 // 可选：接入 llama.cpp 原生推理库（需要本地安装 NDK，使用 -PwithLlama=true 开启）
 if (project.hasProperty("withLlama")) {
+    val ndkRoot = file("${rootDir}/ndk/27.0.12077973").absolutePath
+    val cmakeVersion = "3.22.1"
     android {
-        ndkVersion = "27.0.12077973"
+        ndkVersion = "27.2.12479018"
+        ndkPath = ndkRoot
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
-                version = "3.22.1"
+                // 使用项目内置的官方 CMake 3.22.1（自带 ninja，AGP 8.7.x 兼容）
+                version = cmakeVersion
             }
+        }
+        defaultConfig {
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
 }
