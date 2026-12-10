@@ -1,4 +1,4 @@
-﻿package com.iguiyo.tujian.ui.self
+package com.iguiyo.tujian.ui.self
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +56,9 @@ fun ConsultScreen(navController: NavHostController) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("client") }
     var showAdd by remember { mutableStateOf(false) }
+    var editingClient by remember { mutableStateOf<ConsultClient?>(null) }
+    var editingProject by remember { mutableStateOf<ConsultProject?>(null) }
+    var editingIncome by remember { mutableStateOf<ConsultIncome?>(null) }
 
     val clients by AppGraph.database.selfDao().consultClients().collectAsStateWithLifecycle(initialValue = emptyList())
     val projects by AppGraph.database.selfDao().consultProjectsAll().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -88,10 +92,14 @@ fun ConsultScreen(navController: NavHostController) {
             when (tab) {
                 "client" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(clients) { c ->
-                        Card { Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(c.name, fontWeight = FontWeight.Bold)
-                            if (c.industry.isNotBlank()) Text(c.industry, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (c.note.isNotBlank()) Text(c.note, style = MaterialTheme.typography.bodySmall)
+                        Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.name, fontWeight = FontWeight.Bold)
+                                if (c.industry.isNotBlank()) Text(c.industry, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (c.note.isNotBlank()) Text(c.note, style = MaterialTheme.typography.bodySmall)
+                            }
+                            IconButton(onClick = { editingClient = c }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
+                            IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteConsultClient(c) } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                 }
@@ -102,6 +110,8 @@ fun ConsultScreen(navController: NavHostController) {
                             Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(client?.name ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             Text("¥${"%.0f".format(p.amount)}", fontWeight = FontWeight.Bold)
                             TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertConsultProject(p.copy(status = if (p.status == "进行中") "已结束" else "进行中")) } }) { Text(p.status) }
+                            IconButton(onClick = { editingProject = p }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
+                            IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteConsultProject(p) } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                 }
@@ -116,6 +126,8 @@ fun ConsultScreen(navController: NavHostController) {
                             TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertConsultIncome(i.copy(received = !i.received)) } }) {
                                 Text(if (i.received) "已收" else "未收", color = if (i.received) Color(0xFF2E7D32) else Color.Gray)
                             }
+                            IconButton(onClick = { editingIncome = i }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
+                            IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteConsultIncome(i) } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                 }
@@ -132,6 +144,16 @@ fun ConsultScreen(navController: NavHostController) {
             }
         }; showAdd = false
     }
+
+    editingClient?.let { c ->
+        ConsultEditClientDialog(c, { editingClient = null }) { scope.launch { AppGraph.database.selfDao().upsertConsultClient(it) }; editingClient = null }
+    }
+    editingProject?.let { p ->
+        ConsultEditProjectDialog(p, clients, { editingProject = null }) { scope.launch { AppGraph.database.selfDao().upsertConsultProject(it) }; editingProject = null }
+    }
+    editingIncome?.let { i ->
+        ConsultEditIncomeDialog(i, { editingIncome = null }) { scope.launch { AppGraph.database.selfDao().upsertConsultIncome(it) }; editingIncome = null }
+    }
 }
 
 @Composable private fun ConsultAddDialog(tab: String, clients: List<ConsultClient>, projects: List<ConsultProject>, onDismiss: () -> Unit, onSave: (Any) -> Unit) {
@@ -145,17 +167,17 @@ fun ConsultScreen(navController: NavHostController) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(when(tab){"client"->"添加客户";"project"->"添加项目";"income"->"添加收入";else->"添加"}) },
         text = { Column {
             if (tab == "client") {
-                OutlinedTextField(name, { name = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(industry, { industry = it }, label = { Text("行业") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(note, { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = industry, onValueChange = { industry = it }, label = { Text("行业") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
             } else if (tab == "project") {
-                OutlinedTextField(clientName, { clientName = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(projectName, { projectName = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(amount, { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
             } else {
-                OutlinedTextField(clientName, { clientName = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(projectName, { projectName = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(amount, { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
             }
         } },
         confirmButton = { TextButton(onClick = {
@@ -164,11 +186,52 @@ fun ConsultScreen(navController: NavHostController) {
                 "project" -> {
                     val existing = clients.firstOrNull { it.name == clientName }
                     val cid = existing?.id ?: 0L
-                    if (existing == null && clientName.isNotBlank()) { /* 自动创建客户 */ }
                     onSave(ConsultProject(clientId = cid, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0))
                 }
                 "income" -> onSave(ConsultIncome(date = DateUtils.startOfToday(), client = clientName, project = projectName, amount = amount.toDoubleOrNull() ?: 0.0))
             }
         }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+}
+
+@Composable private fun ConsultEditClientDialog(client: ConsultClient, onDismiss: () -> Unit, onSave: (ConsultClient) -> Unit) {
+    var name by remember { mutableStateOf(client.name) }
+    var industry by remember { mutableStateOf(client.industry) }
+    var note by remember { mutableStateOf(client.note) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑客户") },
+        text = { Column {
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = industry, onValueChange = { industry = it }, label = { Text("行业") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
+        } },
+        confirmButton = { TextButton(onClick = { onSave(client.copy(name = name, industry = industry, note = note)) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+}
+
+@Composable private fun ConsultEditProjectDialog(project: ConsultProject, clients: List<ConsultClient>, onDismiss: () -> Unit, onSave: (ConsultProject) -> Unit) {
+    var pname by remember { mutableStateOf(project.name) }
+    var amount by remember { mutableStateOf(project.amount.toString()) }
+    var status by remember { mutableStateOf(project.status) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑项目") },
+        text = { Column {
+            OutlinedTextField(value = pname, onValueChange = { pname = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+            Row { listOf("进行中", "已结束", "暂停").forEach { s -> FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s) }); Spacer(Modifier.size(6.dp)) } }
+        } },
+        confirmButton = { TextButton(onClick = { onSave(project.copy(name = pname, amount = amount.toDoubleOrNull() ?: 0.0, status = status)) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+}
+
+@Composable private fun ConsultEditIncomeDialog(income: ConsultIncome, onDismiss: () -> Unit, onSave: (ConsultIncome) -> Unit) {
+    var client by remember { mutableStateOf(income.client) }
+    var project by remember { mutableStateOf(income.project) }
+    var amount by remember { mutableStateOf(income.amount.toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑收入") },
+        text = { Column {
+            OutlinedTextField(value = client, onValueChange = { client = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = project, onValueChange = { project = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+        } },
+        confirmButton = { TextButton(onClick = { onSave(income.copy(client = client, project = project, amount = amount.toDoubleOrNull() ?: 0.0)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }

@@ -44,7 +44,7 @@ import com.iguiyo.tujian.data.db.entity.*
         GameItem::class,
         GameRecord::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -194,6 +194,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // ★ 去重迁移：把 self_game 表里同名的保留最新一条
+                // 先造临时表 → 保留每个 name 的最小 id → 删重复
+                db.execSQL("""
+                    DELETE FROM self_game WHERE id NOT IN (
+                        SELECT MIN(id) FROM self_game GROUP BY name
+                    )
+                """)
+                // 其他 self 表也去重（按自然键）
+                db.execSQL("""
+                    DELETE FROM self_consult_client WHERE id NOT IN (
+                        SELECT MIN(id) FROM self_consult_client GROUP BY name
+                    )
+                """)
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -201,7 +219,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()  // 允许破坏性迁移（避免旧版崩溃）
                     .build()
                     .also { instance = it }

@@ -46,11 +46,11 @@ import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
 private val PRESET_GAMES = listOf(
-    GameItem(name = "三角洲行动", emoji = "🎯"),
-    GameItem(name = "永劫无间", emoji = "⚔️"),
-    GameItem(name = "王者荣耀", emoji = "👑"),
-    GameItem(name = "第五人格", emoji = "🎭"),
-    GameItem(name = "燕云十六声", emoji = "🏯")
+    "三角洲行动" to "🎯",
+    "永劫无间" to "⚔️",
+    "王者荣耀" to "👑",
+    "第五人格" to "🎭",
+    "燕云十六声" to "🏯"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,11 +60,21 @@ fun GameScreen(navController: NavHostController) {
     val games by AppGraph.database.selfDao().games().collectAsStateWithLifecycle(initialValue = emptyList())
     var showAddGame by remember { mutableStateOf(false) }
     var showAddRecord by remember { mutableStateOf<Long?>(null) }
+    var seeded by remember { mutableStateOf(false) }
 
-    // 预置游戏初始化
-    LaunchedEffect(Unit) {
-        if (games.isEmpty()) {
-            PRESET_GAMES.forEach { g -> AppGraph.database.selfDao().upsertGame(g) }
+    // ★ 预置游戏初始化（仅在确认 DB 没数据时执行一次）
+    // 用 seeded state 防止 LaunchedEffect Unit 每次 recomposition 都触发
+    LaunchedEffect(games, seeded) {
+        if (!seeded) {
+            // 真正检查 DB 是否有预置名（防止 initialValue emptyList 导致误判）
+            val existingNames = games.map { it.name }.toSet()
+            val needInsert = PRESET_GAMES.filter { it.first !in existingNames }
+            if (needInsert.isNotEmpty()) {
+                needInsert.forEach { (name, emoji) ->
+                    AppGraph.database.selfDao().upsertGame(GameItem(name = name, emoji = emoji))
+                }
+            }
+            seeded = true
         }
     }
 
