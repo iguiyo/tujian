@@ -33,15 +33,33 @@ sdk.dir=D:\\your\\android-sdk
 
 如需启用本地推理：
 
-1. 安装 NDK（建议 27.0.12077973）与 CMake 3.22.1；
-2. 将 llama.cpp 源码放到 `app/src/main/cpp/llama.cpp`；
-3. 使用以下命令编译：
-
 ```powershell
-.\gradlew.bat assembleDebug -PwithLlama=true
+.\build-llama.ps1
 ```
 
-JNI 接口位于 [LlamaEngine.kt](app/src/main/java/com/iguiyo/tujian/ai/LlamaEngine.kt)，原生实现位于 [llama_jni.cpp](app/src/main/cpp/llama_jni.cpp)。
+脚本会自动检查并引导补齐所有依赖（NDK r27c + CMake 3.22.1 + ninja + llama.cpp 源码），然后构建带 `libllama_jni.so` 的 APK。首次 native 编译约 10–15 分钟。
+
+### 手动步骤（也可以直接执行）
+
+1. 下载 NDK r27c（`https://dl.google.com/android/repository/android-ndk-r27c-windows.zip`）
+   解压到 `ndk\27.0.12077973`（Revision 27.2.12479018）
+2. NDK r27c 已**不内置** ninja，单独下载 `https://github.com/ninja-build/ninja/releases/latest/download/ninja-win.zip`
+   把 `ninja.exe` 放到 `ndk\27.0.12077973\prebuilt\windows-x86_64\bin\`
+3. 下载官方 CMake 3.22.1（`https://dl.google.com/android/repository/cmake-3.22.1-windows.zip`）
+   解压到 `cmake\3.22.1`（自带 ninja.exe），在 `local.properties` 里加：
+   ```properties
+   cmake.dir=D:\\图鉴\\cmake\\3.22.1
+   ```
+4. 拉 llama.cpp 源码：
+   ```powershell
+   git clone --depth 1 https://github.com/ggerganov/llama.cpp.git app/src/main/cpp/llama.cpp
+   ```
+5. 构建：
+   ```powershell
+   .\gradlew.bat assembleDebug -PwithLlama=true
+   ```
+
+APK 位置：`app/build/outputs/apk/debug/app-debug.apk`，native 库在 `lib\arm64-v8a\libllama_jni.so`。
 
 ## 目录结构
 
