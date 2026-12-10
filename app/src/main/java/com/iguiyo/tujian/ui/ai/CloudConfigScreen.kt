@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -101,10 +103,24 @@ fun CloudConfigScreen(onBack: () -> Unit) {
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
                     label = { Text("OpenAI 兼容地址（Base URL）") },
-                    placeholder = { Text("https://api.openai.com/v1") },
+                    placeholder = { Text("https://api.deepseek.com") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                // 常用接口快捷按钮
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "DeepSeek" to "https://api.deepseek.com",
+                        "OpenAI" to "https://api.openai.com/v1",
+                        "通义" to "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                        "智谱" to "https://open.bigmodel.cn/api/paas/v4"
+                    ).forEach { (name, url) ->
+                        TextButton(onClick = { baseUrl = url }) { Text(name) }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = model,
@@ -113,6 +129,38 @@ fun CloudConfigScreen(onBack: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                // 智能纠错提示
+                val hint = suggestModel(baseUrl, model)
+                if (hint != null) {
+                    Text(
+                        hint.first,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFB3261E),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    if (hint.second != null) {
+                        TextButton(
+                            onClick = { model = hint.second!! }
+                        ) { Text("使用推荐：${hint.second}") }
+                    }
+                }
+                // 常用模型快捷按钮
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-chat").forEach { m ->
+                        TextButton(onClick = { model = m }) { Text(m.substringAfter('-')) }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("gpt-4o-mini", "gpt-4o", "qwen-plus", "glm-4").forEach { m ->
+                        TextButton(onClick = { model = m }) { Text(m) }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = apiKey,
@@ -214,4 +262,35 @@ fun CloudConfigScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(30.dp))
         }
     }
+}
+
+/** 智能检测模型名是否合理，返回 (提示文案, 推荐模型名) */
+private fun suggestModel(baseUrl: String, model: String): Pair<String, String?>? {
+    val url = baseUrl.trim()
+    val m = model.trim()
+    if (m.isBlank()) return null
+
+    // DeepSeek 专用检测
+    if ("deepseek.com" in url) {
+        val deepseekModels = listOf(
+            "deepseek-v4-flash", "deepseek-v4-pro", "deepseek-v3",
+            "deepseek-chat", "deepseek-reasoner"
+        )
+        if (m !in deepseekModels) {
+            return when {
+                m.equals("deepseek", ignoreCase = true) ->
+                    "⚠️ 模型名「deepseek」不存在，请使用 deepseek-v4-flash 或 deepseek-v4-pro" to "deepseek-v4-flash"
+                m.startsWith("deepseek", ignoreCase = true) ->
+                    "⚠️ 疑似拼写错误，当前 v4 推荐：deepseek-v4-flash / deepseek-v4-pro" to "deepseek-v4-flash"
+                else -> null
+            }
+        }
+    }
+
+    // 通用：太短的模型名大概率有问题
+    if (m.length <= 4 && !m.contains('-')) {
+        return "⚠️ 模型名「$m」太短，通常需要完整名称（如 deepseek-v4-flash）" to null
+    }
+
+    return null
 }
