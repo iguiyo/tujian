@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.ai.DownloadState
 import com.iguiyo.tujian.ai.DownloadStatus
+import com.iguiyo.tujian.ai.HardwareDetector
 import com.iguiyo.tujian.ai.ModelDownloadManager
 import com.iguiyo.tujian.ai.ModelSource
 import com.iguiyo.tujian.ui.components.SectionCard
@@ -160,37 +161,21 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // 小模型（推荐手机用）
-                    TextButton(onClick = {
-                        repo = "Qwen/Qwen2.5-0.5B-Instruct-GGUF"
-                        fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
-                        displayName = "Qwen2.5 0.5B Instruct"
-                        paramSize = "0.5B"
-                        quantization = "Q4_K_M"
+                Spacer(Modifier.height(12.dp))
+                // ★ 丰富的模型推荐区
+                ModelRecommendationPanel(
+                    context = context,
+                    source = source,
+                    onPick = { pick ->
+                        repo = pick.repo
+                        fileName = pick.file
+                        displayName = pick.displayName
+                        paramSize = pick.paramSize
+                        quantization = pick.quant
                         sha256 = ""
-                    }) { Text("🐤 小模型 0.5B") }
-                    // 中等模型
-                    TextButton(onClick = {
-                        repo = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
-                        fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
-                        displayName = "Qwen2.5 1.5B Instruct"
-                        paramSize = "1.5B"
-                        quantization = "Q4_K_M"
-                        sha256 = ""
-                    }) { Text("🐣 中模型 1.5B") }
-                    // 稍大模型
-                    TextButton(onClick = {
-                        repo = "Qwen/Qwen2.5-3B-Instruct-GGUF"
-                        fileName = "qwen2.5-3b-instruct-q4_k_m.gguf"
-                        displayName = "Qwen2.5 3B Instruct"
-                        paramSize = "3B"
-                        quantization = "Q4_K_M"
-                        sha256 = ""
-                    }) { Text("🐥 大模型 3B") }
-                }
-                Spacer(Modifier.height(4.dp))
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
                 Button(
                     enabled = repo.isNotBlank() && fileName.isNotBlank(),
                     onClick = {
@@ -300,4 +285,109 @@ private fun DownloadItem(
             }
         }
     }
+}
+
+// ========== 模型推荐面板 ==========
+
+private data class ModelPick(
+    val repo: String,
+    val file: String,
+    val displayName: String,
+    val paramSize: String,
+    val quant: String
+)
+
+private val RECOMMENDED_MODELS = listOf(
+    // Qwen2.5 系列（中文好）
+    ModelPick("Qwen/Qwen2.5-0.5B-Instruct-GGUF", "qwen2.5-0.5b-instruct-q4_k_m.gguf", "Qwen2.5 0.5B (中文)", "0.5B", "Q4_K_M"),
+    ModelPick("Qwen/Qwen2.5-0.5B-Instruct-GGUF", "qwen2.5-0.5b-instruct-q5_k_m.gguf", "Qwen2.5 0.5B Q5", "0.5B", "Q5_K_M"),
+    ModelPick("Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf", "Qwen2.5 1.5B (中文推荐)", "1.5B", "Q4_K_M"),
+    ModelPick("Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q5_k_m.gguf", "Qwen2.5 1.5B Q5", "1.5B", "Q5_K_M"),
+    ModelPick("Qwen/Qwen2.5-3B-Instruct-GGUF", "qwen2.5-3b-instruct-q4_k_m.gguf", "Qwen2.5 3B (稍大)", "3B", "Q4_K_M"),
+    ModelPick("Qwen/Qwen2.5-3B-Instruct-GGUF", "qwen2.5-3b-instruct-q5_k_m.gguf", "Qwen2.5 3B Q5", "3B", "Q5_K_M"),
+    // Llama 3.2 系列（英文强）
+    ModelPick("bartowski/Llama-3.2-1B-Instruct-GGUF", "llama-3.2-1b-instruct-Q4_K_M.gguf", "Llama 3.2 1B Q4", "1B", "Q4_K_M"),
+    ModelPick("bartowski/Llama-3.2-3B-Instruct-GGUF", "llama-3.2-3b-instruct-Q4_K_M.gguf", "Llama 3.2 3B Q4", "3B", "Q4_K_M"),
+    // Phi 系列（微软，小而精）
+    ModelPick("microsoft/phi-2-GGUF", "phi-2-Q4_K_M.gguf", "Phi-2 Q4 (小而精)", "2.7B", "Q4_K_M"),
+    ModelPick("microsoft/Phi-3-mini-4k-instruct-GGUF", "phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini Q4", "3.8B", "Q4_K_M"),
+    // Mistral 系列
+    ModelPick("Mistralai/Mistral-7B-Instruct-v0.3-GGUF", "mistral-7b-instruct-v0.3.Q4_K_M.gguf", "Mistral 7B Q4 (大)", "7B", "Q4_K_M"),
+    // DeepSeek R1 推理系列（中文推理）
+    ModelPick("unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF", "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf", "DeepSeek R1 1.5B (思考)", "1.5B", "Q4_K_M"),
+)
+
+@Composable
+private fun ModelRecommendationPanel(
+    context: android.content.Context,
+    source: ModelSource,
+    onPick: (ModelPick) -> Unit
+) {
+    // 检测手机 RAM，推荐最合适的参数规模
+    val report = remember { HardwareDetector.report(context) }
+    val recommendedSize = remember { HardwareDetector.recommendedParamSize(report.availRamMb) }
+
+    Column {
+        // 🔍 RAM 检测
+        Card(colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        )) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text("🔍 设备检测", fontWeight = FontWeight.Bold, fontSize = MaterialTheme.typography.titleSmall.fontSize)
+                Spacer(Modifier.height(4.dp))
+                Text("总 RAM: ${report.totalRamMb}MB · 可用: ${report.availRamMb}MB", style = MaterialTheme.typography.labelSmall)
+                Text("推荐参数规模: **$recommendedSize**（约 ${paramSizeToEstMb(recommendedSize)}MB 运行时）", style = MaterialTheme.typography.bodyMedium)
+                Text("下载源: ${source.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Text("快速选择（点一下填入）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+
+        // 按 RAM 推荐优先显示
+        val sorted = RECOMMENDED_MODELS.sortedByDescending { it.paramSize == recommendedSize }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            sorted.forEach { pick ->
+                val isRecommended = pick.paramSize == recommendedSize
+                Card(
+                    onClick = { onPick(pick) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isRecommended) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surface
+                    )
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pick.displayName, fontWeight = FontWeight.Medium)
+                            Text("${pick.repo.substringAfterLast('/')} · ${pick.quant} · 约 ${estimateSizeMb(pick)}MB",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (isRecommended) {
+                            Text("⭐ 推荐", color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        } else {
+                            Text("填入", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun paramSizeToEstMb(size: String): Long = when(size) {
+    "0.5B" -> 500; "1B" -> 900; "1.5B" -> 1300
+    "2.7B" -> 2200; "3B" -> 2600; "3.8B" -> 3300; "7B" -> 6000
+    else -> 2000
+}
+
+private fun estimateSizeMb(pick: ModelPick): Long {
+    val base = paramSizeToEstMb(pick.paramSize)
+    return (base * 1.25).toLong()  // Q4 实际约为参数规模的 1.25 倍
 }

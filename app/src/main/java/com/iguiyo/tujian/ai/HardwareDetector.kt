@@ -74,4 +74,12 @@ object HardwareDetector {
             suggestion = suggestion
         )
     }
+
+    /** 根据手机 RAM 推荐最合适的参数规模 */
+    fun recommendedParamSize(availRamMb: Long): String = when {
+        availRamMb >= 6144 -> "3B"
+        availRamMb >= 4096 -> "1.5B"
+        availRamMb >= 2048 -> "1B"
+        else -> "0.5B"
+    }
 }

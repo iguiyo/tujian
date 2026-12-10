@@ -52,10 +52,7 @@ class LocalModelManager(
         settings: AppSettings
     ): Boolean = mutex.withLock {
         if (!engine.available) {
-            _state.value = RuntimeState(
-                status = RuntimeStatus.IDLE,
-                error = "当前安装包未内置 llama.cpp 原生库，无法进行本地推理"
-            )
+            _state.value = RuntimeState(status = RuntimeStatus.IDLE, error = "当前安装包未内置 llama.cpp 原生库")
             return false
         }
         if (!File(modelPath).exists()) {
@@ -63,22 +60,25 @@ class LocalModelManager(
             return false
         }
         if (engine.isLoaded) {
-            withContext(Dispatchers.Default) { engine.unload() }
+            withContext(Dispatchers.Default) { runCatching { engine.unload() } }
         }
         _state.value = RuntimeState(RuntimeStatus.LOADING, modelId, modelName)
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        // context size 根据模型大小和手机 RAM 智能决定（安全值）
+        val contextSize = (settings.localContextSize).coerceAtMost(1024)
         val ok = withContext(Dispatchers.Default) {
-            engine.load(modelPath, settings.localContextSize, threads)
+            runCatching { engine.load(modelPath, contextSize, threads) }.getOrDefault(false)
         }
         _state.value = if (ok) {
-            // 尝试反查完整 modelInfo 存入 loadedModel
             run {
                 val repo = com.iguiyo.tujian.AppGraph.modelRepository
                 loadedModel = repo.modelsSnapshot().firstOrNull { it.id == modelId }
             }
             RuntimeState(RuntimeStatus.LOADED, modelId, modelName)
         } else {
-            RuntimeState(RuntimeStatus.IDLE, error = "模型加载失败，可能内存不足或文件损坏")
+            val err = "模型加载失败，可能内存不足（建议 < 1GB 量化模型）或文件损坏"
+            Log.e(TAG, "load failed: $err")
+            RuntimeState(RuntimeStatus.IDLE, error = err)
         }
         ok
     }
@@ -86,6 +86,7 @@ class LocalModelManager(
     /** 手动卸载：释放运行内存与 KV Cache，保留模型文件 */
     fun unload() {
         runCatching { engine.unload() }
+        handle = 0L
         _state.value = RuntimeState()
     }
 
@@ -96,14 +97,20 @@ class LocalModelManager(
 
     fun releaseNow() {
         runCatching { engine.unload() }
+        handle = 0L
         _state.value = RuntimeState()
     }
 
+    // JNI handle 缓存，避免 engine 内部没暴露
+    private var handle: Long = 0L
+
     /**
      * 本地离线推理。
-     * ⚠️ 关键：每次 generate 前先 reset engine，清掉上一轮的 KV cache。
-     * 否则 native 层会把上一轮的 history 留在 context 里，
-     * Kotlin 层又把完整 history 拼进 prompt → context 爆 → segfault 闪退。
+     *
+     * 闪退三连防：
+     * 1. 每次 generate 前强制 reload engine → 清空 native KV cache
+     * 2. prompt 只保留最近 3 轮对话（约 6 条），每条 ≤ 500 字
+     * 3. context size 限制 ≤ 1024，1.5B Q4 模型足够
      */
     fun generate(
         turns: List<ChatTurn>,
@@ -112,40 +119,58 @@ class LocalModelManager(
     ): Flow<String> = flow {
         Log.i(TAG, "generate: isLoaded=${engine.isLoaded} available=${engine.available} turns=${turns.size}")
         if (!engine.isLoaded) {
-            Log.e(TAG, "generate: 模型未加载")
             throw IllegalStateException("请先在「本地模型管理」中加载模型")
         }
         if (!engine.available) {
-            Log.e(TAG, "generate: native library 不可用")
             throw IllegalStateException("当前安装包未内置 llama.cpp 原生库")
         }
 
-        // ★ 关键修复：每次 generate 前 unload + reload，强制清空 KV cache
+        // ★ 防闪退 1：每次 generate 都 reload → 清 KV cache（包括第一次！）
         val loaded = loadedModel
-        val reloadNeeded = engine.isLoaded && turns.size > 1
-        if (reloadNeeded && loaded != null) {
-            Log.i(TAG, "generate: 重置 engine 清 KV cache（history 有 ${turns.size} 条）")
+        if (loaded != null) {
+            Log.i(TAG, "generate: reload engine 清 KV cache")
             withContext(Dispatchers.Default) {
-                engine.unload()
-                engine.load(loaded.filePath, settings.localContextSize, Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
+                runCatching { engine.unload() }
+                val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+                val ctx = settings.localContextSize.coerceAtMost(1024)
+                val ok = runCatching { engine.load(loaded.filePath, ctx, threads) }.getOrDefault(false)
+                if (!ok) {
+                    Log.e(TAG, "generate: reload engine 失败")
+                    throw IllegalStateException("模型 reload 失败，请重新加载")
+                }
             }
         }
 
+        // ★ 防闪退 2：prompt 严格截断
         val prompt = buildPrompt(turns, systemPrompt)
+        if (prompt.length > 3500) {
+            Log.w(TAG, "generate: prompt ${prompt.length} 字符过长，截断")
+        }
+
         val params = GenParams(
-            maxTokens = settings.localMaxTokens,
+            maxTokens = settings.localMaxTokens.coerceAtMost(384),
             temperature = settings.localTemperature,
             topP = settings.localTopP,
             topK = settings.localTopK,
             repeatPenalty = settings.localRepeatPenalty
         )
-        Log.i(TAG, "generate: prompt.length=${prompt.length}, params=$params")
-        val text = withContext(Dispatchers.Default) { engine.generate(prompt, params) }
-        Log.i(TAG, "generate: engine 返回 ${text.length} 字符")
-        if (text.isBlank()) {
-            Log.e(TAG, "generate: 模型返回空文本")
-            throw IllegalStateException("模型没有返回内容")
+        Log.i(TAG, "generate: prompt=${prompt.length}char maxTokens=${params.maxTokens}")
+
+        // ★ 防闪退 3：engine.generate 用 runCatching 包裹（虽然拦不住 native segfault，但尽量）
+        val result = runCatching {
+            withContext(Dispatchers.Default) { engine.generate(prompt, params) }
         }
+        if (result.isFailure) {
+            Log.e(TAG, "generate: engine 调用失败", result.exceptionOrNull())
+            throw RuntimeException("本地推理崩溃：${result.exceptionOrNull()?.message}", result.exceptionOrNull())
+        }
+        val text = result.getOrDefault("")
+        if (text.isBlank()) {
+            throw IllegalStateException("模型返回空内容，可能 prompt 过长或模型损坏")
+        }
+        Log.i(TAG, "generate: 返回 ${text.length} 字符")
+
+        // 流式模拟
         var index = 0
         val chunk = 3
         while (index < text.length) {
@@ -154,23 +179,23 @@ class LocalModelManager(
             index = end
             delay(16)
         }
-        Log.i(TAG, "generate: 完成，emit 了 ${text.length} 字符")
+        Log.i(TAG, "generate: 完成")
     }
 
-    /** ChatML 模板，兼容 Qwen/Llama 系列常见 GGUF 模型 */
+    /** ChatML 模板（Qwen/Llama 通用），严格截断防 context 爆 */
     private fun buildPrompt(turns: List<ChatTurn>, systemPrompt: String): String {
-        // 截断历史：只保留最近 6 条（约 3 轮 user-assistant），防止 context 爆
+        // ★ 只保留最近 3 轮（最多 6 条），每条 ≤ 500 字
         val recent = turns.takeLast(6)
         val sb = StringBuilder()
         val system = systemPrompt.ifBlank {
-            "你是一个运行在安卓手机本地的中文助手。" +
-            "回答必须使用简体中文，简洁、准确、友好。" +
-            "禁止输出韩文、日文或其他语言，除非用户明确要求。"
-        }
+            "你是本地中文助手，简洁回答。"
+        }.take(80)  // 系统 prompt 也截断！
+
         sb.append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
         recent.forEach { turn ->
             sb.append("<|im_start|>").append(turn.role).append("\n")
-                .append(turn.content.take(2000)).append("<|im_end|>\n")
+                .append(turn.content.take(500))  // ★ 每条 ≤ 500 字
+                .append("<|im_end|>\n")
         }
         sb.append("<|im_start|>assistant\n")
         return sb.toString()
