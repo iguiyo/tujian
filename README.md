@@ -1,17 +1,31 @@
-# 图鉴
+# 图鉴 · Tujian
 
-纯本地优先的安卓记录与目标追踪 App：图鉴 / 计划 / AI / 我的 四个模块，除云端 AI 请求与模型下载外不联网，不主动上传任何用户数据。
+一款纯本地优先的安卓私人记录与目标追踪工具。
+
+- **不收集任何用户数据**：图鉴记录、计划打卡、AI 对话、self 模块全部保存在本机私有目录
+- **不主动上传**：联网仅发生在云端 AI 请求与模型文件下载
+- **可离线 AI**：内置 llama.cpp 推理引擎，加载 GGUF 模型后可完全离线对话
+
+| 模块 | 说明 |
+|---|---|
+| 📖 图鉴 | 多栏目自由记录（观影/读书/追剧/原创...），每栏目自定义字段 |
+| ✅ 计划 | 目标追踪 + 打卡日历，折线图查看趋势 |
+| 🤖 AI | 云端 / 本地 GGUF 双引擎，思考折叠、流式输出 |
+| 👤 self | 健身 / 饮食 / 开发 / 自媒体 / 咨询 / 游戏 六个子模块 |
+
+---
 
 ## 技术栈
 
-- Kotlin + Jetpack Compose（Material 3，单 Activity）
-- Room（本地数据库）
+- Kotlin + Jetpack Compose（Material 3，单 Activity 导航）
+- Room v4（15 张数据表，含 self 专属表）
 - WorkManager（模型下载、打卡提醒）
-- minSdk 26 / targetSdk 35 / JDK 17
+- llama.cpp（本地 GGUF 推理，可选）
+- minSdk 26 / targetSdk 35 / JDK 17 / AGP 8.7
 
 ## 构建
 
-1. 安装 Android SDK（platform 35、build-tools 35），并在项目根目录创建 `local.properties`：
+1. 安装 Android SDK（platform 35、build-tools 35），在项目根目录创建 `local.properties`：
 
 ```properties
 sdk.dir=D:\\your\\android-sdk
@@ -25,64 +39,52 @@ sdk.dir=D:\\your\\android-sdk
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
 
-> 项目路径允许包含中文（已在 `gradle.properties` 中开启 `android.overridePathCheck`）。
+> 项目路径允许包含中文（gradle.properties 已开启 `android.overridePathCheck=true`）。
 
-## 本地 GGUF 推理（可选）
+### 启用本地 GGUF 推理（可选）
 
-默认安装包**不包含** llama.cpp 原生库，云端 AI 对话、模型下载 / 导入 / 管理功能均正常可用；本地推理会在界面提示「未内置原生库」。
-
-如需启用本地推理：
+默认安装包**不包含** llama.cpp 原生库，云端 AI、模型下载 / 导入 / 管理功能均正常可用。
 
 ```powershell
 .\build-llama.ps1
 ```
 
-脚本会自动检查并引导补齐所有依赖（NDK r27c + CMake 3.22.1 + ninja + llama.cpp 源码），然后构建带 `libllama_jni.so` 的 APK。首次 native 编译约 10–15 分钟。
-
-### 手动步骤（也可以直接执行）
-
-1. 下载 NDK r27c（`https://dl.google.com/android/repository/android-ndk-r27c-windows.zip`）
-   解压到 `ndk\27.0.12077973`（Revision 27.2.12479018）
-2. NDK r27c 已**不内置** ninja，单独下载 `https://github.com/ninja-build/ninja/releases/latest/download/ninja-win.zip`
-   把 `ninja.exe` 放到 `ndk\27.0.12077973\prebuilt\windows-x86_64\bin\`
-3. 下载官方 CMake 3.22.1（`https://dl.google.com/android/repository/cmake-3.22.1-windows.zip`）
-   解压到 `cmake\3.22.1`（自带 ninja.exe），在 `local.properties` 里加：
-   ```properties
-   cmake.dir=D:\\图鉴\\cmake\\3.22.1
-   ```
-4. 拉 llama.cpp 源码：
-   ```powershell
-   git clone --depth 1 https://github.com/ggerganov/llama.cpp.git app/src/main/cpp/llama.cpp
-   ```
-5. 构建：
-   ```powershell
-   .\gradlew.bat assembleDebug -PwithLlama=true
-   ```
-
-APK 位置：`app/build/outputs/apk/debug/app-debug.apk`，native 库在 `lib\arm64-v8a\libllama_jni.so`。
+脚本自动检查 NDK r27c + CMake 3.22.1 + ninja + llama.cpp 源码，构建带 `libllama_jni.so` 的 APK。首次 native 编译约 10–15 分钟。
 
 ## 目录结构
 
 ```
 app/src/main/java/com/iguiyo/tujian
-├── ai/          # 云端 SSE、llama.cpp 引擎、硬件检测、模型下载
+├── ai/              # LlamaEngine + NativeLlamaEngine + LocalModelManager + CloudAiClient
 ├── data/
-│   ├── db/      # Room 实体、DAO、数据库
-│   ├── model/   # 枚举与数据模型
-│   └── repo/    # 图鉴 / 计划 / AI / 设置 / 模型仓库
+│   ├── db/          # Room v4（15 张表：图鉴/计划/self 6 模块/AI 设置）
+│   └── entity/      # 数据实体
 ├── ui/
-│   ├── components/  # 共用折线图、通用组件
-│   ├── gallery/     # 图鉴模块
-│   ├── plan/        # 计划模块
-│   ├── ai/          # AI 模块
-│   ├── profile/     # 我的 / 设置 / 清理 / 备份
+│   ├── gallery/     # 图鉴多栏目
+│   ├── plan/        # 计划 + 打卡
+│   ├── ai/          # ChatScreen + ModelManageScreen + ThinkSplitter
+│   ├── self/        # 健身 + 饮食 + 开发 + 自媒体 + 咨询 + 游戏 + StableCalendar
+│   ├── profile/     # 设置 / 备份 / 存储清理 / 关于
 │   └── theme/       # 7 套主题
-├── util/        # 加密、文件、图片、日期、备份
-└── worker/      # 模型下载、打卡提醒
+├── util/            # ExportDirProvider + WordExporter + PdfExporter + BackupManager + ThinkSplitter
+└── worker/          # 模型下载 Worker
+app/src/main/cpp/    # llama.cpp 源码 + llama_jni.cpp（JNI 桥接）
+app/src/main/jniLibs/arm64-v8a/  # 预编译的 5 个 .so（可选）
 ```
 
 ## 数据与隐私
 
-- 所有业务数据保存在应用私有目录（`getExternalFilesDir` / 内部存储），媒体文件只保存相对路径。
-- 云端 API Key 使用 Android Keystore AES-GCM 加密后入库，不保存明文。
-- 删除应用即删除全部本地数据。
+- 所有业务数据保存在 `getExternalFilesDir()` / 内部存储，媒体文件只保存相对路径
+- 云端 API Key 使用 Android Keystore AES-GCM 加密后入库
+- 删除应用即删除全部本地数据
+- 应用私有目录、不申请 MANAGE_EXTERNAL_STORAGE
+
+## 导出功能
+
+Word/PDF 导出默认写入公共目录：`手机存储/Documents/图鉴导出/`，用户可直接通过文件管理器访问。
+
+---
+
+## License
+
+MIT License © iguiyo
