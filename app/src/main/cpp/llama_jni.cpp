@@ -105,11 +105,13 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generate(
         return env->NewStringUTF("");
     }
 
+    // ★ 采样顺序（官方推荐）：penalties → temperature → top_k → top_p → dist
+    // 之前顺序错误导致 temperature 在 top_k/top_p 之后，分布被错误截断 → 发散乱码
     llama_sampler *sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, repeatPenalty, 0.0f, 0.0f, 0.0f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_k(topK));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_p(topP, 1));
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(42));
 
     std::string output;
@@ -120,6 +122,10 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generate(
         char piece[256];
         int pieceLen = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         if (pieceLen > 0) output.append(piece, pieceLen);
+
+        // ★ 手动 EOG 提前停止：<|im_end|> 或 <|endoftext|>
+        if (output.find("<|im_end|>") != std::string::npos) break;
+        if (output.find("<|endoftext|>") != std::string::npos) break;
 
         llama_batch next = llama_batch_get_one(&token, 1);
         if (llama_decode(handle->ctx, next) != 0) break;

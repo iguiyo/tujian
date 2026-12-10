@@ -1,5 +1,6 @@
 package com.iguiyo.tujian.ui.profile
 
+import com.iguiyo.tujian.BuildConfig
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -164,7 +165,7 @@ fun SettingsScreen(navController: NavHostController) {
                         SettingsRow(
                             icon = "ℹ️",
                             title = "关于 图鉴",
-                            subtitle = "v1.0.17 · 个人数据记录",
+                            subtitle = "v${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) · 个人数据记录",
                             onClick = { navController.navigate(Routes.ABOUT) }
                         )
                     }

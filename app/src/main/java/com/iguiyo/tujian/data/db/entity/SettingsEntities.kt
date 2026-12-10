@@ -31,12 +31,12 @@ data class AppSettings(
     val videoMuteByDefault: Boolean = true,
     /** 模型下载源：modelscope / huggingface / hf-mirror */
     val modelDownloadSource: String = "modelscope",
-    /** 本地推理默认参数 */
+    /** 本地推理默认参数 — 小模型用保守参数防发散 */
     val localContextSize: Int = 2048,
-    val localTemperature: Float = 0.7f,
-    val localTopP: Float = 0.9f,
-    val localTopK: Int = 40,
-    val localRepeatPenalty: Float = 1.1f,
+    val localTemperature: Float = 0.5f,
+    val localTopP: Float = 0.85f,
+    val localTopK: Int = 20,
+    val localRepeatPenalty: Float = 1.15f,
     val localMaxTokens: Int = 512,
     /** 打卡提醒总开关 */
     val reminderEnabled: Boolean = false,
