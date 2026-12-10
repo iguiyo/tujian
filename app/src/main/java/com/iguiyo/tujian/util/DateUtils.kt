@@ -58,4 +58,17 @@ object DateUtils {
     fun isToday(millis: Long): Boolean = startOfDay(millis) == startOfToday()
 
     fun yearMonth(millis: Long): YearMonth = YearMonth.from(toLocalDate(millis))
+
+    /** 当月第一天 00:00 */
+    fun startOfMonth(millis: Long): Long {
+        val d = toLocalDate(millis)
+        return fromLocalDate(d.withDayOfMonth(1))
+    }
+
+    /** 当周周一 00:00 */
+    fun startOfWeek(millis: Long): Long {
+        val d = toLocalDate(millis)
+        val dow = d.dayOfWeek.value  // 周一=1 ... 周日=7
+        return fromLocalDate(d.minusDays((dow - 1).toLong()))
+    }
 }

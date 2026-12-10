@@ -36,6 +36,7 @@ import com.iguiyo.tujian.ui.gallery.FieldConfigScreen
 import com.iguiyo.tujian.ui.gallery.GalleryScreen
 import com.iguiyo.tujian.ui.gallery.RecordEditScreen
 import com.iguiyo.tujian.ui.plan.*
+import com.iguiyo.tujian.ui.self.*
 import com.iguiyo.tujian.ui.profile.AboutScreen
 import com.iguiyo.tujian.ui.profile.AiSettingsScreen
 import com.iguiyo.tujian.ui.profile.BackupScreen
@@ -99,13 +100,13 @@ fun AppRoot() {
                 composable(Routes.SETTINGS) { SettingsScreen(navController) }
 
                 // self 二级模块
-                composable(Routes.SELF_PLAN) { SelfModuleScreen(navController, "plan") }
-                composable(Routes.SELF_FITNESS) { SelfModuleScreen(navController, "fitness") }
-                composable(Routes.SELF_DIET) { SelfModuleScreen(navController, "diet") }
-                composable(Routes.SELF_DEV) { SelfModuleScreen(navController, "dev") }
-                composable(Routes.SELF_MEDIA) { SelfModuleScreen(navController, "media") }
-                composable(Routes.SELF_GAME) { SelfModuleScreen(navController, "game") }
-                composable(Routes.SELF_CONSULT) { SelfModuleScreen(navController, "consult") }
+                composable(Routes.SELF_PLAN) { PlanScreen(navController) }
+                composable(Routes.SELF_FITNESS) { FitnessScreen(navController) }
+                composable(Routes.SELF_DIET) { DietScreen(navController) }
+                composable(Routes.SELF_DEV) { DevScreen(navController) }
+                composable(Routes.SELF_MEDIA) { MediaScreen(navController) }
+                composable(Routes.SELF_GAME) { GameScreen(navController) }
+                composable(Routes.SELF_CONSULT) { ConsultScreen(navController) }
 
                 composable(Routes.GALLERY_DETAIL) { entry ->
                     val categoryId = entry.arguments?.getString("categoryId")?.toLongOrNull() ?: 0L

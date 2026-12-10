@@ -11,18 +11,10 @@ import com.iguiyo.tujian.data.db.dao.CategoryRecordDao
 import com.iguiyo.tujian.data.db.dao.ModelDao
 import com.iguiyo.tujian.data.db.dao.PlanCheckInDao
 import com.iguiyo.tujian.data.db.dao.PlanDao
+import com.iguiyo.tujian.data.db.dao.SelfDao
 import com.iguiyo.tujian.data.db.dao.SettingsDao
 import com.iguiyo.tujian.data.db.dao.TemplateFieldDao
-import com.iguiyo.tujian.data.db.entity.AiMessage
-import com.iguiyo.tujian.data.db.entity.AiSession
-import com.iguiyo.tujian.data.db.entity.AppSettings
-import com.iguiyo.tujian.data.db.entity.Category
-import com.iguiyo.tujian.data.db.entity.CategoryRecord
-import com.iguiyo.tujian.data.db.entity.CloudAiConfig
-import com.iguiyo.tujian.data.db.entity.LocalModelInfo
-import com.iguiyo.tujian.data.db.entity.PlanCheckIn
-import com.iguiyo.tujian.data.db.entity.PlanGoal
-import com.iguiyo.tujian.data.db.entity.TemplateField
+import com.iguiyo.tujian.data.db.entity.*
 
 @Database(
     entities = [
@@ -35,9 +27,24 @@ import com.iguiyo.tujian.data.db.entity.TemplateField
         AiMessage::class,
         LocalModelInfo::class,
         CloudAiConfig::class,
-        AppSettings::class
+        AppSettings::class,
+        // self 专属模块
+        FitnessLog::class,
+        DietLog::class,
+        DietFood::class,
+        DevProject::class,
+        DevTask::class,
+        DevProgress::class,
+        MediaIdea::class,
+        MediaVideo::class,
+        MediaIncome::class,
+        ConsultClient::class,
+        ConsultProject::class,
+        ConsultIncome::class,
+        GameItem::class,
+        GameRecord::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -51,6 +58,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun aiDao(): AiDao
     abstract fun modelDao(): ModelDao
     abstract fun settingsDao(): SettingsDao
+    abstract fun selfDao(): SelfDao
 
     companion object {
         const val NAME = "tujian.db"
@@ -70,6 +78,122 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_fitness_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    date INTEGER NOT NULL,
+                    type TEXT NOT NULL,
+                    part TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    sets INTEGER NOT NULL,
+                    reps TEXT NOT NULL,
+                    durationMin INTEGER NOT NULL,
+                    distanceKm REAL NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_diet_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    date INTEGER NOT NULL,
+                    meal TEXT NOT NULL,
+                    foodName TEXT NOT NULL,
+                    amount TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_diet_food (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    emoji TEXT NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_dev_project (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    desc TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_dev_task (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    projectId INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    done INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    FOREIGN KEY (projectId) REFERENCES self_dev_project(id) ON DELETE CASCADE)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_self_dev_task_projectId ON self_dev_task(projectId)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_dev_progress (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    projectId INTEGER NOT NULL,
+                    date INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    FOREIGN KEY (projectId) REFERENCES self_dev_project(id) ON DELETE CASCADE)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_self_dev_progress_projectId ON self_dev_progress(projectId)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_media_idea (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    title TEXT NOT NULL,
+                    platform TEXT NOT NULL,
+                    genre TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_media_video (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    title TEXT NOT NULL,
+                    platform TEXT NOT NULL,
+                    publishDate INTEGER NOT NULL,
+                    views INTEGER NOT NULL,
+                    likes INTEGER NOT NULL,
+                    collects INTEGER NOT NULL,
+                    comments INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_media_income (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    date INTEGER NOT NULL,
+                    platform TEXT NOT NULL,
+                    item TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    received INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_consult_client (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    industry TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_consult_project (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    clientId INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    status TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    FOREIGN KEY (clientId) REFERENCES self_consult_client(id) ON DELETE CASCADE)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_self_consult_project_clientId ON self_consult_project(clientId)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_consult_income (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    date INTEGER NOT NULL,
+                    client TEXT NOT NULL,
+                    project TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    received INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_game (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    emoji TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS self_game_record (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    gameId INTEGER NOT NULL,
+                    date INTEGER NOT NULL,
+                    durationMin INTEGER NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    FOREIGN KEY (gameId) REFERENCES self_game(id) ON DELETE CASCADE)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_self_game_record_gameId ON self_game_record(gameId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_self_game_record_date ON self_game_record(date)")
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -77,7 +201,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .fallbackToDestructiveMigration()  // 允许破坏性迁移（避免旧版崩溃）
                     .build()
                     .also { instance = it }
             }
