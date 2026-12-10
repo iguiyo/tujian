@@ -1,0 +1,138 @@
+package com.iguiyo.tujian.ai
+
+import com.iguiyo.tujian.data.db.entity.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+
+enum class RuntimeStatus { IDLE, LOADING, LOADED }
+
+/** 本地模型运行状态（仅内存态，不落库） */
+data class RuntimeState(
+    val status: RuntimeStatus = RuntimeStatus.IDLE,
+    val modelId: Long? = null,
+    val modelName: String = "",
+    val error: String? = null
+)
+
+/**
+ * 本地模型生命周期管理者。
+ * 严格区分「释放运行内存」与「删除磁盘文件」：本类只负责前者。
+ */
+class LocalModelManager(
+    private val engine: LlamaEngine = NativeLlamaEngine()
+) {
+    private val mutex = Mutex()
+    private val _state = MutableStateFlow(RuntimeState())
+    val state: StateFlow<RuntimeState> = _state.asStateFlow()
+
+    val nativeAvailable: Boolean get() = engine.available
+
+    val isLoaded: Boolean get() = engine.isLoaded
+
+    suspend fun load(
+        modelId: Long,
+        modelPath: String,
+        modelName: String,
+        settings: AppSettings
+    ): Boolean = mutex.withLock {
+        if (!engine.available) {
+            _state.value = RuntimeState(
+                status = RuntimeStatus.IDLE,
+                error = "当前安装包未内置 llama.cpp 原生库，无法进行本地推理"
+            )
+            return false
+        }
+        if (!File(modelPath).exists()) {
+            _state.value = RuntimeState(RuntimeStatus.IDLE, error = "模型文件不存在或已被删除")
+            return false
+        }
+        if (engine.isLoaded) {
+            withContext(Dispatchers.Default) { engine.unload() }
+        }
+        _state.value = RuntimeState(RuntimeStatus.LOADING, modelId, modelName)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val ok = withContext(Dispatchers.Default) {
+            engine.load(modelPath, settings.localContextSize, threads)
+        }
+        _state.value = if (ok) {
+            RuntimeState(RuntimeStatus.LOADED, modelId, modelName)
+        } else {
+            RuntimeState(RuntimeStatus.IDLE, error = "模型加载失败，可能内存不足或文件损坏")
+        }
+        ok
+    }
+
+    /** 手动卸载：释放运行内存与 KV Cache，保留模型文件 */
+    fun unload() {
+        runCatching { engine.unload() }
+        _state.value = RuntimeState()
+    }
+
+    /** 退到后台 / 被系统回收时自动释放 */
+    fun releaseForBackground() {
+        if (engine.isLoaded) unload()
+    }
+
+    fun releaseNow() {
+        runCatching { engine.unload() }
+        _state.value = RuntimeState()
+    }
+
+    /**
+     * 本地离线推理。原生实现为整段生成，这里按字符分片下发以呈现打字机效果。
+     */
+    fun generate(
+        turns: List<ChatTurn>,
+        settings: AppSettings,
+        systemPrompt: String = ""
+    ): Flow<String> = flow {
+        if (!engine.isLoaded) {
+            throw IllegalStateException("请先在「本地模型管理」中加载模型")
+        }
+        if (!engine.available) {
+            throw IllegalStateException("当前安装包未内置 llama.cpp 原生库")
+        }
+        val prompt = buildPrompt(turns, systemPrompt)
+        val params = GenParams(
+            maxTokens = settings.localMaxTokens,
+            temperature = settings.localTemperature,
+            topP = settings.localTopP,
+            topK = settings.localTopK,
+            repeatPenalty = settings.localRepeatPenalty
+        )
+        val text = withContext(Dispatchers.Default) { engine.generate(prompt, params) }
+        if (text.isBlank()) {
+            throw IllegalStateException("模型没有返回内容")
+        }
+        var index = 0
+        val chunk = 3
+        while (index < text.length) {
+            val end = (index + chunk).coerceAtMost(text.length)
+            emit(text.substring(index, end))
+            index = end
+            delay(16)
+        }
+    }
+
+    /** ChatML 模板，兼容 Qwen/Llama 系列常见 GGUF 模型 */
+    private fun buildPrompt(turns: List<ChatTurn>, systemPrompt: String): String {
+        val sb = StringBuilder()
+        val system = systemPrompt.ifBlank { "你是一个运行在安卓手机本地的中文助手，回答简洁、准确。" }
+        sb.append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
+        turns.forEach { turn ->
+            sb.append("<|im_start|>").append(turn.role).append("\n")
+                .append(turn.content).append("<|im_end|>\n")
+        }
+        sb.append("<|im_start|>assistant\n")
+        return sb.toString()
+    }
+}
