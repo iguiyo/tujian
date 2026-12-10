@@ -100,7 +100,10 @@ class LocalModelManager(
     }
 
     /**
-     * 本地离线推理。原生实现为整段生成，这里按字符分片下发以呈现打字机效果。
+     * 本地离线推理。
+     * ⚠️ 关键：每次 generate 前先 reset engine，清掉上一轮的 KV cache。
+     * 否则 native 层会把上一轮的 history 留在 context 里，
+     * Kotlin 层又把完整 history 拼进 prompt → context 爆 → segfault 闪退。
      */
     fun generate(
         turns: List<ChatTurn>,
@@ -109,13 +112,25 @@ class LocalModelManager(
     ): Flow<String> = flow {
         Log.i(TAG, "generate: isLoaded=${engine.isLoaded} available=${engine.available} turns=${turns.size}")
         if (!engine.isLoaded) {
-            Log.e(TAG, "generate: 模型未加载，抛出 IllegalStateException")
+            Log.e(TAG, "generate: 模型未加载")
             throw IllegalStateException("请先在「本地模型管理」中加载模型")
         }
         if (!engine.available) {
             Log.e(TAG, "generate: native library 不可用")
             throw IllegalStateException("当前安装包未内置 llama.cpp 原生库")
         }
+
+        // ★ 关键修复：每次 generate 前 unload + reload，强制清空 KV cache
+        val loaded = loadedModel
+        val reloadNeeded = engine.isLoaded && turns.size > 1
+        if (reloadNeeded && loaded != null) {
+            Log.i(TAG, "generate: 重置 engine 清 KV cache（history 有 ${turns.size} 条）")
+            withContext(Dispatchers.Default) {
+                engine.unload()
+                engine.load(loaded.filePath, settings.localContextSize, Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
+            }
+        }
+
         val prompt = buildPrompt(turns, systemPrompt)
         val params = GenParams(
             maxTokens = settings.localMaxTokens,
@@ -144,12 +159,18 @@ class LocalModelManager(
 
     /** ChatML 模板，兼容 Qwen/Llama 系列常见 GGUF 模型 */
     private fun buildPrompt(turns: List<ChatTurn>, systemPrompt: String): String {
+        // 截断历史：只保留最近 6 条（约 3 轮 user-assistant），防止 context 爆
+        val recent = turns.takeLast(6)
         val sb = StringBuilder()
-        val system = systemPrompt.ifBlank { "你是一个运行在安卓手机本地的中文助手，回答简洁、准确。" }
+        val system = systemPrompt.ifBlank {
+            "你是一个运行在安卓手机本地的中文助手。" +
+            "回答必须使用简体中文，简洁、准确、友好。" +
+            "禁止输出韩文、日文或其他语言，除非用户明确要求。"
+        }
         sb.append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
-        turns.forEach { turn ->
+        recent.forEach { turn ->
             sb.append("<|im_start|>").append(turn.role).append("\n")
-                .append(turn.content).append("<|im_end|>\n")
+                .append(turn.content.take(2000)).append("<|im_end|>\n")
         }
         sb.append("<|im_start|>assistant\n")
         return sb.toString()

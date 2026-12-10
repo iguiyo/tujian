@@ -22,8 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
@@ -135,7 +134,7 @@ fun PlanDetailScreen(
                 title = { Text(currentPlan.icon + " " + currentPlan.name) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
@@ -411,20 +410,20 @@ fun PlanDetailScreen(
         )
     }
 
-    // ===== 全屏图片预览（和图鉴一致） =====
+    // ===== 全屏图片预览 =====
     imagePreview?.let { imageFile ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .pointerInteropFilter { true },
-            contentAlignment = Alignment.Center
         ) {
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { ctx ->
                     android.widget.ImageView(ctx).apply {
                         setImageBitmap(android.graphics.BitmapFactory.decodeFile(imageFile.absolutePath))
                         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        // 点图片本身关闭
+                        setOnClickListener { imagePreview = null }
                     }
                 },
                 modifier = Modifier.fillMaxSize()
@@ -436,18 +435,17 @@ fun PlanDetailScreen(
                     .padding(16.dp)
                     .background(Color(0x80000000), CircleShape)
             ) {
-                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "关闭", tint = Color.White)
             }
         }
     }
 
-    // ===== 全屏视频播放器（和图鉴一致） =====
+    // ===== 全屏视频播放器 =====
     videoPreview?.let { videoFile ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .pointerInteropFilter { true }
         ) {
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { ctx ->
@@ -474,7 +472,7 @@ fun PlanDetailScreen(
                     .padding(16.dp)
                     .background(Color(0x80000000), CircleShape)
             ) {
-                Icon(Icons.Filled.Close, contentDescription = "关闭", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "关闭", tint = Color.White)
             }
         }
     }
