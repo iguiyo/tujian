@@ -150,6 +150,13 @@ fun GalleryScreen(navController: NavHostController) {
                                         }
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("在 self 查看收集统计") },
+                                        onClick = {
+                                            menuOpen = false
+                                            navController.navigate(Routes.SELF)
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("上移") },
                                         onClick = {
                                             menuOpen = false

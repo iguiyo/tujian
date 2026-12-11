@@ -21,9 +21,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +41,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.PlanGoal
+import com.iguiyo.tujian.data.model.CategoryProgress
+import com.iguiyo.tujian.data.model.CollectLevel
+import com.iguiyo.tujian.data.model.GalleryProgress
 import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
@@ -67,6 +72,9 @@ fun SelfHomeScreen(navController: NavHostController) {
     val scope = rememberCoroutineScope()
     val plans by AppGraph.planRepository.allPlans.collectAsStateWithLifecycle(initialValue = emptyList())
     val checkIns by AppGraph.planRepository.allCheckIns.collectAsStateWithLifecycle(initialValue = emptyList())
+    // 图鉴收集进度：与图鉴板块共用同一个 Room Flow，任一侧变更都会实时刷新
+    val galleryProgress by AppGraph.galleryRepository.progress
+        .collectAsStateWithLifecycle(initialValue = GalleryProgress())
 
     val today = DateUtils.startOfToday()
     val activePlans = remember(plans) { plans.filter { !it.archived } }
@@ -192,7 +200,52 @@ fun SelfHomeScreen(navController: NavHostController) {
                 }
             }
 
-            item { TodayRecordsSection() }
+            // 图鉴收集：与图鉴板块双向联动的成就/收集模块
+            item {
+                Section(title = "🏠 图鉴收集") {
+                    if (galleryProgress.isEmpty) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("还没有图鉴栏目", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(6.dp))
+                            TextButton(onClick = { navController.navigate(Routes.GALLERY) }) { Text("去图鉴新建") }
+                        }
+                    } else {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "已解锁 ${galleryProgress.unlockedCategories}/${galleryProgress.totalCategories} 个栏目",
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    "共 ${galleryProgress.totalRecords} 条 · 今日 +${galleryProgress.todayRecords}",
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { galleryProgress.unlockRatio.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(6.dp)
+                            )
+                            galleryProgress.categories.forEach { item ->
+                                Spacer(Modifier.height(6.dp))
+                                CategoryProgressRow(item) {
+                                    navController.navigate(Routes.galleryDetail(item.categoryId))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { TodayRecordsSection(galleryToday = galleryProgress.todayRecords) }
 
             item { Spacer(Modifier.height(60.dp)) }
         }
@@ -201,7 +254,7 @@ fun SelfHomeScreen(navController: NavHostController) {
 
 /** 各二级模块今日实际记录汇总（与打卡计划联动，但统计数据来自真实记录表） */
 @Composable
-private fun TodayRecordsSection() {
+private fun TodayRecordsSection(galleryToday: Int) {
     val today = DateUtils.startOfToday()
     val dayEnd = DateUtils.addDays(today, 1) - 1
     val dao = remember { AppGraph.database.selfDao() }
@@ -231,6 +284,7 @@ private fun TodayRecordsSection() {
         if (income > 0) add("🤝 咨询：今日收入 ${money(income)}")
         val gameMinutes = gameRecords.sumOf { it.durationMin }
         if (gameMinutes > 0) add("🎮 游戏：$gameMinutes 分钟")
+        if (galleryToday > 0) add("🏠 图鉴：今日新增 $galleryToday 条记录")
     }
 
     Section(title = "📊 今日记录") {
@@ -240,6 +294,44 @@ private fun TodayRecordsSection() {
             Column { lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) } }
         }
     }
+}
+
+@Composable
+private fun CategoryProgressRow(item: CategoryProgress, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(levelEmoji(item.level), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.size(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(
+                    buildString {
+                        append(if (item.unlocked) "${item.recordCount} 条记录" else "暂无记录")
+                        if (item.todayCount > 0) append(" · 今日 +${item.todayCount}")
+                        if (item.activeDays > 0) append(" · ${item.activeDays} 天")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                item.level.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (item.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(" ›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun levelEmoji(level: CollectLevel): String = when (level) {
+    CollectLevel.LOCKED -> "🔒"
+    CollectLevel.STARTED -> "🌱"
+    CollectLevel.GROWING -> "🌿"
+    CollectLevel.RICH -> "🌳"
 }
 
 @Composable

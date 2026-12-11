@@ -13,8 +13,8 @@ android {
         applicationId = "com.iguiyo.tujian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "1.1.1"
+        versionCode = 32
+        versionName = "1.1.2"
         vectorDrawables.useSupportLibrary = true
         resourceConfigurations += listOf("zh", "en")
     }
@@ -90,5 +90,23 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+// 项目路径含中文时，JDK 17 的 @argfile 会按系统编码（GBK）解析 UTF-8 类路径，导致测试类找不到。
+// 若检测到 JDK 18+（默认 UTF-8），则用它启动测试工作进程；可用 -PtestJava=<java 路径> 覆盖。
+val testJavaPath: String? = (project.findProperty("testJava") as String?)
+    ?.takeIf { file(it).exists() }
+    ?: listOf(
+        "C:/Program Files/Android/Android Studio/jbr/bin/java.exe",
+        "C:/Program Files/Java/latest/bin/java.exe"
+    ).firstOrNull { file(it).exists() }
+
+tasks.withType<Test>().configureEach {
+    testJavaPath?.let { executable = it }
+    jvmArgs("-Dfile.encoding=UTF-8")
+    systemProperty("file.encoding", "UTF-8")
 }

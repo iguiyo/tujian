@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
@@ -134,6 +135,9 @@ fun CategoryDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { navController.navigate(Routes.SELF) }) {
+                        Icon(Icons.Filled.Person, contentDescription = "在 self 查看收集统计")
+                    }
                     IconButton(onClick = { navController.navigate(Routes.galleryFields(categoryId)) }) {
                         Icon(Icons.Filled.Settings, contentDescription = "字段配置")
                     }

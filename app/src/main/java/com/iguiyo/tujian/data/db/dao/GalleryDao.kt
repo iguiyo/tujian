@@ -84,6 +84,9 @@ interface CategoryRecordDao {
     @Query("SELECT * FROM category_record ORDER BY recordDate ASC")
     suspend fun getAllOnce(): List<CategoryRecord>
 
+    @Query("SELECT * FROM category_record ORDER BY recordDate ASC")
+    fun observeAll(): Flow<List<CategoryRecord>>
+
     @Insert
     suspend fun insert(item: CategoryRecord): Long
 

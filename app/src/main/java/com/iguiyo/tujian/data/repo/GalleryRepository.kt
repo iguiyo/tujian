@@ -8,6 +8,7 @@ import com.iguiyo.tujian.data.db.entity.TemplateField
 import com.iguiyo.tujian.data.model.FieldType
 import com.iguiyo.tujian.data.model.FieldValue
 import com.iguiyo.tujian.data.model.FieldValues
+import com.iguiyo.tujian.data.model.GalleryProgress
 import com.iguiyo.tujian.data.model.QualityOptions
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
@@ -30,6 +31,13 @@ class GalleryRepository(
     private val recordDao = db.categoryRecordDao()
 
     val categories: Flow<List<Category>> = categoryDao.observeAll()
+
+    /**
+     * 图鉴收集进度（self 板块的收集/成就模块直接消费这份数据）。
+     * 与图鉴页共用同一个 Room Flow，任一侧写入记录后双方同时刷新。
+     */
+    val progress: Flow<GalleryProgress> =
+        GalleryProgress.observe(categories, recordDao.observeAll())
 
     fun category(id: Long): Flow<Category?> = categoryDao.observeById(id)
 
