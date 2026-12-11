@@ -46,6 +46,9 @@ import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.GameItem
 import com.iguiyo.tujian.data.db.entity.GameRecord
+import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -71,6 +74,34 @@ fun GameScreen(navController: NavHostController) {
         g to allRecords.filter { it.gameId == g.id }.sumOf { it.durationMin }
     }.sortedByDescending { it.second }
 
+    // 近 7 天每日时长趋势
+    val selfDao = remember { AppGraph.database.selfDao() }
+    val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 7) }
+    val trendRecords by remember {
+        selfDao.gameRecordsBetween(trendDates.first(), DateUtils.addDays(trendDates.last(), 1) - 1)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val gameNames = remember(games) { games.associate { it.id to "${it.emoji} ${it.name}" } }
+    val trendPoints = trendDates.map { date ->
+        val dateRecords = trendRecords.filter { DateUtils.startOfDay(it.date) == date }
+        val minutes = dateRecords.sumOf { it.durationMin }
+        ChartPoint(
+            date = date,
+            value = minutes.toFloat(),
+            title = DateUtils.formatDate(date),
+            detail = if (dateRecords.isEmpty()) {
+                "当日无游戏记录"
+            } else {
+                buildString {
+                    append("合计：$minutes 分钟\n")
+                    dateRecords.forEach { record ->
+                        append("\n· ${gameNames[record.gameId] ?: "未知游戏"}　${record.durationMin} 分钟")
+                        if (record.note.isNotBlank()) append("（${record.note}）")
+                    }
+                }
+            }
+        )
+    }
+
     selectedGame?.let { game ->
         GameDetailScreen(game = game, onBack = { selectedGame = null }, onEdit = { editingGame = game; selectedGame = null })
         return
@@ -90,6 +121,14 @@ fun GameScreen(navController: NavHostController) {
                     Text("本周游戏时长", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("${"%.1f".format(weekTotalHr)} 小时 ($weekTotalMin 分钟)", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            SectionCard(title = "趋势 · 近 7 天时长（分钟）") {
+                MiniLineChart(
+                    points = trendPoints,
+                    height = 150.dp,
+                    lineColor = Color(0xFF6D4C41)
+                )
             }
             Spacer(Modifier.height(12.dp))
             Text("游戏列表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

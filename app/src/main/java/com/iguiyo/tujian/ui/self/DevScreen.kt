@@ -48,6 +48,10 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.DevProgress
 import com.iguiyo.tujian.data.db.entity.DevProject
 import com.iguiyo.tujian.data.db.entity.DevTask
+import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,6 +62,31 @@ fun DevScreen(navController: NavHostController) {
     var filter by remember { mutableStateOf("全部") }
     var showAddProject by remember { mutableStateOf(false) }
     var selectedProject by remember { mutableStateOf<DevProject?>(null) }
+
+    // 近 14 天进展记录趋势（全部项目）
+    val selfDao = remember { AppGraph.database.selfDao() }
+    val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
+    val allProgress by remember { selfDao.devProgressAll() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val projectNames = remember(projects) { projects.associate { it.id to it.name } }
+    val trendPoints = trendDates.map { date ->
+        val dateProgress = allProgress.filter { DateUtils.startOfDay(it.date) == date }
+        ChartPoint(
+            date = date,
+            value = dateProgress.size.toFloat(),
+            title = DateUtils.formatDate(date),
+            detail = if (dateProgress.isEmpty()) {
+                "当日无进展记录"
+            } else {
+                buildString {
+                    append("进展：${dateProgress.size} 条\n")
+                    dateProgress.forEach { item ->
+                        append("\n· ${projectNames[item.projectId] ?: "未命名项目"}：${item.content}")
+                    }
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("💻 开发工作") }, navigationIcon = {
@@ -73,6 +102,14 @@ fun DevScreen(navController: NavHostController) {
             DevProjectDetail(sel, onBack = { selectedProject = null }, scaffoldPadding = padding)
         } else {
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                SectionCard(title = "趋势 · 近 14 天进展记录") {
+                    MiniLineChart(
+                        points = trendPoints,
+                        height = 140.dp,
+                        lineColor = Color(0xFF1E88E5)
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 // 状态筛选
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("全部", "进行中", "暂停", "已完成").forEach { s ->

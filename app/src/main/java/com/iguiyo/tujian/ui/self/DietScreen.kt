@@ -46,6 +46,10 @@ import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.DietFood
 import com.iguiyo.tujian.data.db.entity.DietLog
+import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -87,6 +91,39 @@ fun DietScreen(navController: NavHostController) {
     val mealCount = MEALS.count { meal -> dayLogs.any { it.meal == meal.key } }
     val totalMeals = 4
 
+    // 近 14 天趋势：每日记录条数
+    val selfDao = remember { AppGraph.database.selfDao() }
+    val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
+    val trendLogs by remember {
+        selfDao.dietBetween(trendDates.first(), DateUtils.addDays(trendDates.last(), 1) - 1)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val trendPoints = trendDates.map { date ->
+        val dateLogs = trendLogs.filter { DateUtils.startOfDay(it.date) == date }
+        ChartPoint(
+            date = date,
+            value = dateLogs.size.toFloat(),
+            title = DateUtils.formatDate(date),
+            detail = if (dateLogs.isEmpty()) {
+                "当日无饮食记录"
+            } else {
+                buildString {
+                    append("记录数：${dateLogs.size} 条\n")
+                    MEALS.forEach { meal ->
+                        val mealLogs = dateLogs.filter { it.meal == meal.key }
+                        if (mealLogs.isNotEmpty()) {
+                            append("\n${meal.emoji} ${meal.label}：")
+                            append(
+                                mealLogs.joinToString("、") { log ->
+                                    log.foodName + if (log.amount.isNotBlank()) "（${log.amount}）" else ""
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = { TopAppBar(title = { Text("🍚 饮食计划") }, navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
@@ -100,6 +137,15 @@ fun DietScreen(navController: NavHostController) {
                     TextButton(onClick = { val c = Calendar.getInstance(); c.set(year, month - 1, 1); c.add(Calendar.MONTH, 1); year = c.get(Calendar.YEAR); month = c.get(Calendar.MONTH) + 1; selectedDay = 1 }) { Text("→") }
                 }
                 StableCalendar(year, month, selectedDay, { selectedDay = it }, dayBadges, dayBg)
+            }
+            item {
+                SectionCard(title = "趋势 · 近 14 天记录数") {
+                    MiniLineChart(
+                        points = trendPoints,
+                        height = 150.dp,
+                        lineColor = Color(0xFFFB8C00)
+                    )
+                }
             }
             item { Text("$month 月 $selectedDay 日 · 今日 $mealCount/$totalMeals 餐", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             MEALS.forEach { meal ->

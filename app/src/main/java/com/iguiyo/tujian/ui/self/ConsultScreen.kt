@@ -47,6 +47,9 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.ConsultClient
 import com.iguiyo.tujian.data.db.entity.ConsultIncome
 import com.iguiyo.tujian.data.db.entity.ConsultProject
+import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -68,6 +71,30 @@ fun ConsultScreen(navController: NavHostController) {
     val monthIncome = incomes.filter { it.date >= monthStart }.sumOf { it.amount }
     val unpaidIncome = incomes.filter { !it.received }.sumOf { it.amount }
     val activeClients = projects.filter { it.status == "进行中" }.map { it.clientName }.distinct()
+
+    // 近 14 天收入趋势
+    val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
+    val incomePoints = trendDates.map { date ->
+        val dateIncomes = incomes.filter { DateUtils.startOfDay(it.date) == date }
+        val amount = dateIncomes.sumOf { it.amount }
+        ChartPoint(
+            date = date,
+            value = amount.toFloat(),
+            title = DateUtils.formatDate(date),
+            detail = if (dateIncomes.isEmpty()) {
+                "当日无收入记录"
+            } else {
+                buildString {
+                    append("合计：¥${"%.2f".format(amount)}\n")
+                    dateIncomes.forEach { income ->
+                        append("\n· ${income.client} · ${income.project}")
+                        append("　¥${"%.2f".format(income.amount)}")
+                        append(if (income.received) "（已收）" else "（未收）")
+                    }
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("🤝 咨询工作") }, navigationIcon = {
@@ -115,6 +142,15 @@ fun ConsultScreen(navController: NavHostController) {
                     }
                 }
                 "income" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        SectionCard(title = "趋势 · 近 14 天收入（元）") {
+                            MiniLineChart(
+                                points = incomePoints,
+                                height = 150.dp,
+                                lineColor = Color(0xFF00897B)
+                            )
+                        }
+                    }
                     items(incomes) { i ->
                         Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

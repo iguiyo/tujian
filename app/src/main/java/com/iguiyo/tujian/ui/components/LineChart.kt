@@ -24,15 +24,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.iguiyo.tujian.util.DateUtils
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** 折线图数据点 */
@@ -44,8 +45,12 @@ data class ChartPoint(
 )
 
 /**
- * 极简无坐标轴折线图：只有点位 + 折线，点击点位弹出详情弹窗。
- * 图鉴模块和计划模块共用这一个组件。
+ * 极简无坐标轴折线图：只有点位 + 折线，点击任意数据点弹出详情浮层。
+ * 图鉴、计划、以及各二级模块的统计页共用这一个组件。
+ *
+ * 交互说明：
+ * - 画布不绘制 X/Y 轴，只保留首尾日期（画布下方）
+ * - 点击按「最近点」命中，热区至少 22dp 半径，低分辨率/密点时也能点中
  */
 @Composable
 fun MiniLineChart(
@@ -68,27 +73,39 @@ fun MiniLineChart(
     }
 
     var selected by remember { mutableStateOf<ChartPoint?>(null) }
-    var canvasWidth by remember { mutableStateOf(0) }
 
     val maxValue = points.maxOf { it.value }
     val minValue = points.minOf { it.value }
-    val range = (maxValue - minValue).takeIf { it > 0.0001f } ?: 1f
+    val range = maxValue - minValue
+    val flat = range < 0.0001f
 
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .onSizeChanged { canvasWidth = it.width }
-                .pointerInput(points, canvasWidth) {
+                .pointerInput(points) {
                     detectTapGestures { offset ->
-                        if (canvasWidth <= 0) return@detectTapGestures
-                        val index = if (points.size == 1) 0 else {
-                            ((offset.x / canvasWidth) * (points.size - 1))
-                                .roundToInt()
-                                .coerceIn(0, points.size - 1)
+                        val padPx = 14.dp.toPx()
+                        val chartWidth = (size.width - padPx * 2).coerceAtLeast(1f)
+                        fun xOf(index: Int): Float =
+                            if (points.size == 1) size.width / 2f
+                            else padPx + chartWidth * index / (points.size - 1).toFloat()
+
+                        var bestIndex = -1
+                        var bestDistance = Float.MAX_VALUE
+                        points.indices.forEach { index ->
+                            val distance = abs(offset.x - xOf(index))
+                            if (distance < bestDistance) {
+                                bestDistance = distance
+                                bestIndex = index
+                            }
                         }
-                        selected = points[index]
+                        if (bestIndex < 0) return@detectTapGestures
+                        // 热区：半个点间距与 22dp 取较大值，保证小屏和密点都好点
+                        val spacing = if (points.size > 1) chartWidth / (points.size - 1) else size.width.toFloat()
+                        val threshold = max(spacing / 2f, 22.dp.toPx())
+                        if (bestDistance <= threshold) selected = points[bestIndex]
                     }
                 }
         ) {
@@ -102,7 +119,8 @@ fun MiniLineChart(
                 else padX + chartWidth * index / (points.size - 1).toFloat()
 
             fun yOf(value: Float): Float =
-                padY + chartHeight * (1f - (value - minValue) / range)
+                if (flat) padY + chartHeight / 2f
+                else padY + chartHeight * (1f - (value - minValue) / range)
 
             val linePath = Path()
             points.forEachIndexed { index, point ->
@@ -111,10 +129,11 @@ fun MiniLineChart(
                 if (index == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
             }
 
+            val bottom = if (flat) yOf(points.first().value) else size.height - padY
             val fillPath = Path().apply {
                 addPath(linePath)
-                lineTo(xOf(points.lastIndex), size.height - padY)
-                lineTo(xOf(0), size.height - padY)
+                lineTo(xOf(points.lastIndex), bottom)
+                lineTo(xOf(0), bottom)
                 close()
             }
             drawPath(fillPath, Brush.verticalGradient(listOf(fillColor, Color.Transparent)))
@@ -124,12 +143,38 @@ fun MiniLineChart(
                 style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
 
-            val showDots = points.size <= 60
+            // 密点时自动隐藏小圆点，避免糊成一团；选中点始终可见
+            val spacingPx = if (points.size > 1) chartWidth / (points.size - 1) else chartWidth
+            val showDots = spacingPx >= 6.dp.toPx()
+
+            val selectedIndex = selected?.let { chosen -> points.indexOf(chosen) } ?: -1
+            if (selectedIndex >= 0) {
+                val x = xOf(selectedIndex)
+                drawLine(
+                    color = lineColor.copy(alpha = 0.45f),
+                    start = Offset(x, padY * 0.4f),
+                    end = Offset(x, size.height - padY * 0.4f),
+                    strokeWidth = 1.2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+                )
+            }
+
             points.forEachIndexed { index, point ->
-                val isSelected = selected === point
+                val isSelected = index == selectedIndex
                 if (showDots || isSelected) {
                     val center = Offset(xOf(index), yOf(point.value))
-                    drawCircle(color = Color.White, radius = (if (isSelected) 5.5f else 3.2f).dp.toPx(), center = center)
+                    if (isSelected) {
+                        drawCircle(
+                            color = lineColor.copy(alpha = 0.22f),
+                            radius = 11.dp.toPx(),
+                            center = center
+                        )
+                    }
+                    drawCircle(
+                        color = Color.White,
+                        radius = (if (isSelected) 5.5f else 3.2f).dp.toPx(),
+                        center = center
+                    )
                     drawCircle(
                         color = lineColor,
                         radius = (if (isSelected) 4f else 2.2f).dp.toPx(),

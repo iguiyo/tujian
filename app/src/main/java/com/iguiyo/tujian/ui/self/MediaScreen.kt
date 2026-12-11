@@ -45,6 +45,9 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.MediaIdea
 import com.iguiyo.tujian.data.db.entity.MediaIncome
 import com.iguiyo.tujian.data.db.entity.MediaVideo
+import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -72,6 +75,49 @@ fun MediaScreen(navController: NavHostController) {
         MediaTab("video", "视频数据"),
         MediaTab("income", "收益记录")
     )
+
+    // 近 14 天趋势（跟随当前平台筛选）
+    val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
+    val platformVideos = videos.filter { it.platform == platform }
+    val platformIncomes = incomes.filter { it.platform == platform }
+    val videoPoints = trendDates.map { date ->
+        val dayVideos = platformVideos.filter { DateUtils.startOfDay(it.publishDate) == date }
+        ChartPoint(
+            date = date,
+            value = dayVideos.size.toFloat(),
+            title = DateUtils.formatDate(date),
+            detail = if (dayVideos.isEmpty()) {
+                "当日未发布视频"
+            } else {
+                buildString {
+                    append("发布：${dayVideos.size} 条\n")
+                    dayVideos.forEach { video ->
+                        append("\n· ${video.title}\n　播放 ${video.views} · 点赞 ${video.likes} · 收藏 ${video.collects} · 评论 ${video.comments}")
+                    }
+                }
+            }
+        )
+    }
+    val incomePoints = trendDates.map { date ->
+        val dayIncomes = platformIncomes.filter { DateUtils.startOfDay(it.date) == date }
+        val amount = dayIncomes.sumOf { it.amount }
+        ChartPoint(
+            date = date,
+            value = amount.toFloat(),
+            title = DateUtils.formatDate(date),
+            detail = if (dayIncomes.isEmpty()) {
+                "当日无收益记录"
+            } else {
+                buildString {
+                    append("合计：¥${"%.2f".format(amount)}\n")
+                    dayIncomes.forEach { income ->
+                        append("\n· ${income.item.ifBlank { "收益" }}　¥${"%.2f".format(income.amount)}")
+                        append(if (income.received) "（已收）" else "（未收）")
+                    }
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("🎬 自媒体") }, navigationIcon = {
@@ -115,6 +161,15 @@ fun MediaScreen(navController: NavHostController) {
                     }
                 }
                 "video" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        SectionCard(title = "趋势 · 近 14 天发布数") {
+                            MiniLineChart(
+                                points = videoPoints,
+                                height = 150.dp,
+                                lineColor = Color(0xFF8E24AA)
+                            )
+                        }
+                    }
                     items(videos.filter { it.platform == platform }) { v ->
                         Card {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -134,6 +189,15 @@ fun MediaScreen(navController: NavHostController) {
                     }
                 }
                 "income" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        SectionCard(title = "趋势 · 近 14 天收益（元）") {
+                            MiniLineChart(
+                                points = incomePoints,
+                                height = 150.dp,
+                                lineColor = Color(0xFF2E7D32)
+                            )
+                        }
+                    }
                     items(incomes.filter { it.platform == platform }) { i ->
                         Card {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

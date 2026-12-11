@@ -45,6 +45,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.FitnessLog
+import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -79,6 +83,40 @@ fun FitnessScreen(navController: NavHostController) {
     val weekLogs = logs.filter { it.date in weekStart until weekEnd }
     val weekDays = weekLogs.map { getDay(it.date) }.distinct().size
 
+    // 近 14 天趋势：默认画锻炼时长，若从未填过时长则退回记录条数
+    val selfDao = remember { AppGraph.database.selfDao() }
+    val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
+    val trendLogs by remember {
+        selfDao.fitnessBetween(trendDates.first(), DateUtils.addDays(trendDates.last(), 1) - 1)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val useDuration = trendLogs.any { it.durationMin > 0 }
+    val trendPoints = trendDates.map { date ->
+        val dayTrendLogs = trendLogs.filter { DateUtils.startOfDay(it.date) == date }
+        val minutes = dayTrendLogs.sumOf { it.durationMin }
+        ChartPoint(
+            date = date,
+            value = (if (useDuration) minutes else dayTrendLogs.size).toFloat(),
+            title = DateUtils.formatDate(date),
+            detail = if (dayTrendLogs.isEmpty()) {
+                "当日无锻炼记录"
+            } else {
+                buildString {
+                    append(if (useDuration) "合计时长：$minutes 分钟\n" else "记录数：${dayTrendLogs.size} 条\n")
+                    dayTrendLogs.forEachIndexed { index, log ->
+                        append("\n${index + 1}. ${log.type} · ${log.part}")
+                        if (log.action.isNotBlank()) append(" · ${log.action}")
+                        val parts = mutableListOf<String>()
+                        if (log.sets > 0) parts += "${log.sets}组"
+                        if (log.reps.isNotBlank()) parts += log.reps
+                        if (log.durationMin > 0) parts += "${log.durationMin}分钟"
+                        if (log.distanceKm > 0) parts += "${"%.2f".format(log.distanceKm)}km"
+                        if (parts.isNotEmpty()) append("\n　　${parts.joinToString(" · ")}")
+                    }
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = { TopAppBar(title = { Text("🏃 健身计划") }, navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
@@ -96,6 +134,15 @@ fun FitnessScreen(navController: NavHostController) {
                             val c = Calendar.getInstance(); year = c.get(Calendar.YEAR); month = c.get(Calendar.MONTH) + 1; selectedDay = c.get(Calendar.DAY_OF_MONTH)
                         }) { Text("今天") }
                     }
+                }
+            }
+            item {
+                SectionCard(title = if (useDuration) "趋势 · 近 14 天时长（分钟）" else "趋势 · 近 14 天次数") {
+                    MiniLineChart(
+                        points = trendPoints,
+                        height = 150.dp,
+                        lineColor = Color(0xFFE53935)
+                    )
                 }
             }
             item {
