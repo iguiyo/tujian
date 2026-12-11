@@ -41,13 +41,16 @@ interface SelfDao {
     @Delete suspend fun deleteDevProject(p: DevProject)
     @Query("SELECT * FROM self_dev_task WHERE projectId = :pid ORDER BY done ASC, priority ASC, createdAt ASC")
     fun devTasksOf(pid: Long): Flow<List<DevTask>>
+    @Query("SELECT * FROM self_dev_task ORDER BY done ASC, priority ASC, createdAt ASC")
+    fun devTasksAll(): Flow<List<DevTask>>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDevTask(t: DevTask): Long
     @Delete suspend fun deleteDevTask(t: DevTask)
     @Query("SELECT * FROM self_dev_progress WHERE projectId = :pid ORDER BY date DESC, createdAt DESC")
     fun devProgressOf(pid: Long): Flow<List<DevProgress>>
     @Query("SELECT * FROM self_dev_progress ORDER BY date DESC, createdAt DESC")
-    fun devProgressAll(): Flow<List<DevProgress>>    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun devProgressAll(): Flow<List<DevProgress>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDevProgress(p: DevProgress): Long
     @Delete suspend fun deleteDevProgress(p: DevProgress)
 

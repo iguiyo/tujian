@@ -83,7 +83,8 @@ class PlanRepository(
 
     /**
      * 一键快速打卡：当日已达标就拒绝写入。
-     * 事务内复查，避免连点或并发产生重复记录；布尔计划和数值计划都适用。
+     * 每次点击只累加 1 个单位（数值计划如「吃饭 3 次」需要点 3 次），
+     * 而不是直接写满目标值；事务内复查，避免连点产生重复记录。
      */
     suspend fun quickCheckIn(plan: PlanGoal, date: Long = DateUtils.startOfToday()): Boolean =
         db.withTransaction {
@@ -93,7 +94,7 @@ class PlanRepository(
                 PlanCheckIn(
                     planId = plan.id,
                     checkDate = date,
-                    value = plan.targetValue,
+                    value = 1.0,
                     note = "快速打卡"
                 )
             )

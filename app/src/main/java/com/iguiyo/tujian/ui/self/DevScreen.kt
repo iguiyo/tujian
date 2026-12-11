@@ -68,7 +68,20 @@ fun DevScreen(navController: NavHostController) {
     val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
     val allProgress by remember { selfDao.devProgressAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val allTasks by remember { selfDao.devTasksAll() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val projectNames = remember(projects) { projects.associate { it.id to it.name } }
+    // 点开趋势时，即使当天没有进展备注，也要能看到当前任务状态
+    val taskStatusText = remember(projects, allTasks) {
+        if (projects.isEmpty()) "" else buildString {
+            append("\n\n当前任务状态：")
+            projects.forEach { project ->
+                val tasks = allTasks.filter { it.projectId == project.id }
+                append("\n· ${project.name}（${project.status}）待办 ${tasks.count { !it.done }} · 已完成 ${tasks.count { it.done }}")
+                tasks.filter { !it.done }.take(3).forEach { append("\n　- ${it.content}") }
+            }
+        }
+    }
     val trendPoints = trendDates.map { date ->
         val dateProgress = allProgress.filter { DateUtils.startOfDay(it.date) == date }
         ChartPoint(
@@ -76,13 +89,14 @@ fun DevScreen(navController: NavHostController) {
             value = dateProgress.size.toFloat(),
             title = DateUtils.formatDate(date),
             detail = if (dateProgress.isEmpty()) {
-                "当日无进展记录"
+                "当日无进展记录$taskStatusText"
             } else {
                 buildString {
                     append("进展：${dateProgress.size} 条\n")
                     dateProgress.forEach { item ->
                         append("\n· ${projectNames[item.projectId] ?: "未命名项目"}：${item.content}")
                     }
+                    append(taskStatusText)
                 }
             }
         )
@@ -159,6 +173,10 @@ fun DevScreen(navController: NavHostController) {
     scaffoldPadding: androidx.compose.foundation.layout.PaddingValues
 ) {
     val scope = rememberCoroutineScope()
+    // 项目列表是 Flow，编辑保存后用最新数据渲染，避免详情停留在旧的快照上
+    val liveProjects by AppGraph.database.selfDao().devProjects()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val current = liveProjects.firstOrNull { it.id == project.id } ?: project
     val tasks by AppGraph.database.selfDao().devTasksOf(project.id).collectAsStateWithLifecycle(initialValue = emptyList())
     val progress by AppGraph.database.selfDao().devProgressOf(project.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var showAddTask by remember { mutableStateOf(false) }
@@ -170,13 +188,13 @@ fun DevScreen(navController: NavHostController) {
     Column(Modifier.fillMaxSize().padding(scaffoldPadding).padding(16.dp)) {
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(project.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                if (project.desc.isNotBlank()) Text(project.desc, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(current.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (current.desc.isNotBlank()) Text(current.desc, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
                 Row {
                     Text("状态: ", style = MaterialTheme.typography.labelMedium)
-                    Text(project.status, fontWeight = FontWeight.Bold,
-                        color = when (project.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
+                    Text(current.status, fontWeight = FontWeight.Bold,
+                        color = when (current.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
                     Spacer(Modifier.height(12.dp))
                     Text("任务: $doneCount/${tasks.size}", style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.weight(1f))
@@ -232,7 +250,7 @@ fun DevScreen(navController: NavHostController) {
 
     if (showAddTask) DevTaskAddDialog({ showAddTask = false }) { scope.launch { AppGraph.database.selfDao().upsertDevTask(DevTask(projectId = project.id, content = it.content, priority = it.priority)) } }
     if (showAddProgress) DevProgressAddDialog({ showAddProgress = false }) { scope.launch { AppGraph.database.selfDao().upsertDevProgress(DevProgress(projectId = project.id, date = System.currentTimeMillis(), content = it.content)); showAddProgress = false } }
-    if (showEditProject) DevProjectAddDialog(onDismiss = { showEditProject = false }, onSave = { scope.launch { AppGraph.database.selfDao().upsertDevProject(project.copy(name = it.name, desc = it.desc, status = it.status)); showEditProject = false } }, initial = project)
+    if (showEditProject) DevProjectAddDialog(onDismiss = { showEditProject = false }, onSave = { scope.launch { AppGraph.database.selfDao().upsertDevProject(current.copy(name = it.name, desc = it.desc, status = it.status)); showEditProject = false } }, initial = current)
 }
 
 @Composable private fun DevProjectAddDialog(onDismiss: () -> Unit, onSave: (DevProject) -> Unit, initial: DevProject? = null) {

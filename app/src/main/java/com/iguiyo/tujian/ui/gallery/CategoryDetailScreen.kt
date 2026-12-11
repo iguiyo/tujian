@@ -518,6 +518,8 @@ private fun StatPanel(
 ) {
     val statMap = stats.associateBy { it.date }
     val to = DateUtils.startOfToday()
+    // 没有数值字段的栏目没有「汇总值」，趋势改用每日记录数，避免整条线都是 0
+    val hasNumeric = fields.any { it.fieldType == FieldType.NUMBER }
     val points = (rangeDays - 1 downTo 0).map { offset ->
         val date = DateUtils.addDays(to, -offset.toLong())
         val stat = statMap[date]
@@ -526,7 +528,7 @@ private fun StatPanel(
             "当日无记录"
         } else {
             buildString {
-                append("汇总：${formatNumber(stat?.total ?: 0.0)}\n")
+                if (hasNumeric) append("汇总：${formatNumber(stat?.total ?: 0.0)}\n")
                 append("记录：${dayRecords.size} 条\n")
                 dayRecords.forEachIndexed { index, record ->
                     append("\n${index + 1}. ")
@@ -540,7 +542,7 @@ private fun StatPanel(
         }
         ChartPoint(
             date = date,
-            value = (stat?.total ?: 0.0).toFloat(),
+            value = (if (hasNumeric) stat?.total ?: 0.0 else dayRecords.size.toDouble()).toFloat(),
             title = DateUtils.formatDate(date),
             detail = details
         )
@@ -548,6 +550,10 @@ private fun StatPanel(
 
     val total = stats.sumOf { it.total }
     val dayCount = if (rangeDays == 0) 1 else rangeDays
+    val from = DateUtils.addDays(to, -(rangeDays - 1).toLong())
+    val rangeRecordCount = records.count { DateUtils.startOfDay(it.recordDate) >= from }
+    val totalText = if (hasNumeric) formatNumber(total) else rangeRecordCount.toString()
+    val dailyText = if (hasNumeric) formatNumber(total / dayCount) else formatNumber(rangeRecordCount.toDouble() / dayCount)
 
     LazyColumn(
         contentPadding = PaddingValues(12.dp),
@@ -565,7 +571,7 @@ private fun StatPanel(
             }
         }
         item {
-            SectionCard(title = "趋势") {
+            SectionCard(title = if (hasNumeric) "趋势" else "趋势 · 每日记录数") {
                 MiniLineChart(points = points, height = 210.dp)
             }
         }
@@ -575,8 +581,8 @@ private fun StatPanel(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    StatItem("总计", formatNumber(total))
-                    StatItem("日均", formatNumber(total / dayCount))
+                    StatItem("总计", totalText)
+                    StatItem("日均", dailyText)
                     StatItem("记录数", records.size.toString())
                 }
             }
