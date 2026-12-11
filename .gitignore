@@ -22,3 +22,9 @@ build_log_*.txt
 # 本地构建 APK 目录
 /release/
 
+# 本地隐私/临时产物，永不入库
+/$outDir/
+/.trae/
+/.trae-html-share-packages/
+/\# 「图鉴」赛事作品提交材料.md
+

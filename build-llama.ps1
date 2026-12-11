@@ -151,7 +151,7 @@ Write-Host '  OK' -ForegroundColor Green
 # ---------- Step 6: assembleDebug ----------
 Write-Host ''
 Write-Host '[6/6] assembleDebug' -ForegroundColor Cyan
-$env:GRADLE_USER_HOME = '$env:USERPROFILE\.gradle'
+$env:GRADLE_USER_HOME = "$env:USERPROFILE\.gradle"
 Push-Location $project
 try {
     & .\gradlew.bat assembleDebug --no-daemon --console=plain
