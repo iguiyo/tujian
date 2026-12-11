@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,23 +26,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
-import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
 import com.iguiyo.tujian.ui.Routes
+import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -64,8 +63,36 @@ private val MODULES = listOf(
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SelfHomeScreen(navController: NavHostController) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val plans by AppGraph.planRepository.allPlans.collectAsStateWithLifecycle(initialValue = emptyList())
+    val checkIns by AppGraph.planRepository.allCheckIns.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val today = DateUtils.startOfToday()
+    val activePlans = remember(plans) { plans.filter { !it.archived } }
+    /** planId -> 今日累计值 */
+    val todaySums = remember(checkIns, today) {
+        checkIns.filter { DateUtils.startOfDay(it.checkDate) == today }
+            .groupBy { it.planId }
+            .mapValues { entry -> entry.value.sumOf { it.value } }
+    }
+    fun achieved(plan: PlanGoal): Boolean {
+        val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
+        return (todaySums[plan.id] ?: 0.0) >= target
+    }
+
+    fun openModule(key: String) {
+        when (key) {
+            "plan" -> navController.navigate(Routes.SELF_PLAN)
+            "fitness" -> navController.navigate(Routes.SELF_FITNESS)
+            "diet" -> navController.navigate(Routes.SELF_DIET)
+            "dev" -> navController.navigate(Routes.SELF_DEV)
+            "media" -> navController.navigate(Routes.SELF_MEDIA)
+            "consult" -> navController.navigate(Routes.SELF_CONSULT)
+            "game" -> navController.navigate(Routes.SELF_GAME)
+            "gallery" -> navController.navigate(Routes.GALLERY)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -74,7 +101,7 @@ fun SelfHomeScreen(navController: NavHostController) {
                     Column {
                         Text(greeting(), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            DateUtils.format(DateUtils.startOfToday()),
+                            DateUtils.format(today),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -98,90 +125,125 @@ fun SelfHomeScreen(navController: NavHostController) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         MODULES.forEach { m ->
-                            ModuleCard(m, plans.filter { it.selfModule == m.key }.size) {
-                                when (m.key) {
-                                    "plan" -> navController.navigate(Routes.SELF_PLAN)
-                                    "fitness" -> navController.navigate(Routes.SELF_FITNESS)
-                                    "diet" -> navController.navigate(Routes.SELF_DIET)
-                                    "dev" -> navController.navigate(Routes.SELF_DEV)
-                                    "media" -> navController.navigate(Routes.SELF_MEDIA)
-                                    "consult" -> navController.navigate(Routes.SELF_CONSULT)
-                                    "game" -> navController.navigate(Routes.SELF_GAME)
-                                    "gallery" -> navController.navigate(Routes.GALLERY)
-                                }
-                            }
+                            val modulePlans = activePlans.filter { it.selfModule == m.key }
+                            ModuleCard(
+                                m = m,
+                                planCount = modulePlans.size,
+                                doneCount = modulePlans.count { achieved(it) },
+                                onClick = { openModule(m.key) }
+                            )
                         }
                     }
                 }
             }
 
+            // 全模块总览：把各二级模块的计划汇总到一处，避免漏打卡
             item {
-                Section(title = "📋 今日计划快速打卡") {
-                    val modulePlans = plans.filter { it.selfModule == "plan" }
-                    if (modulePlans.isEmpty()) {
+                Section(title = "📋 今日计划 · 全模块") {
+                    if (activePlans.isEmpty()) {
                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("还没有今日计划", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("还没有计划，点上方模块卡片添加", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
+                        val expected = activePlans.filter { AppGraph.planRepository.isExpectedDay(it, today) }
+                        val doneCount = expected.count { achieved(it) }
                         Column {
-                            modulePlans.forEach { plan ->
-                                PlanQuickRow(
-                                    plan = plan,
-                                    onCheck = {
-                                        scope.launch {
-                                            AppGraph.planRepository.addCheckIn(
-                                                PlanCheckIn(
-                                                    planId = plan.id,
-                                                    checkDate = DateUtils.startOfToday(),
-                                                    value = plan.targetValue
-                                                )
-                                            )
-                                        }
-                                    },
-                                    onClick = { navController.navigate(Routes.planDetail(plan.id)) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "今日已完成 $doneCount / ${expected.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "点 + 快速打卡",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            MODULES.forEach { m ->
+                                val groupPlans = activePlans.filter { it.selfModule == m.key }
+                                if (groupPlans.isNotEmpty()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    ModuleGroupHeader(
+                                        m = m,
+                                        done = groupPlans.count { achieved(it) },
+                                        total = groupPlans.size,
+                                        onClick = { openModule(m.key) }
+                                    )
+                                    groupPlans.forEach { plan ->
+                                        Spacer(Modifier.height(6.dp))
+                                        PlanQuickRow(
+                                            plan = plan,
+                                            value = todaySums[plan.id] ?: 0.0,
+                                            onCheck = {
+                                                scope.launch {
+                                                    val added = AppGraph.planRepository.quickCheckIn(plan, today)
+                                                    context.toast(if (added) "今日打卡成功" else "今日已打卡")
+                                                }
+                                            },
+                                            onClick = { navController.navigate(Routes.planDetail(plan.id)) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            item {
-                Section(title = "📊 今日统计") {
-                    var summary by remember { mutableStateOf(listOf<String>()) }
-                    LaunchedEffect(plans) {
-                        val lines = mutableListOf<String>()
-                        val today = DateUtils.startOfToday()
-                        MODULES.forEach { m ->
-                            val mPlans = plans.filter { it.selfModule == m.key }
-                            if (mPlans.isNotEmpty()) {
-                                val done = mutableListOf<String>()
-                                val pending = mutableListOf<String>()
-                                mPlans.forEach { plan ->
-                                    val sum = AppGraph.planRepository.todaySum(plan.id)
-                                    if (sum >= plan.targetValue) done.add(plan.name)
-                                    else if (sum > 0) pending.add("${plan.name} ${sum}/${plan.targetValue}${plan.unit}")
-                                }
-                                if (done.isNotEmpty()) lines.add("✅ ${m.emoji} ${m.name}: ${done.joinToString(", ")}")
-                                if (pending.isNotEmpty()) lines.add("⏳ ${m.emoji} ${m.name}: ${pending.joinToString(", ")}")
-                            }
-                        }
-                        summary = if (lines.isEmpty()) listOf("今天还没有打卡记录哦") else lines
-                    }
-                    Column {
-                        summary.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    }
-                }
-            }
+            item { TodayRecordsSection() }
 
             item { Spacer(Modifier.height(60.dp)) }
         }
     }
 }
 
+/** 各二级模块今日实际记录汇总（与打卡计划联动，但统计数据来自真实记录表） */
 @Composable
-private fun ModuleCard(m: SelfModule, planCount: Int, onClick: () -> Unit) {
+private fun TodayRecordsSection() {
+    val today = DateUtils.startOfToday()
+    val dayEnd = DateUtils.addDays(today, 1) - 1
+    val dao = remember { AppGraph.database.selfDao() }
+    val fitnessLogs by remember(today) { dao.fitnessBetween(today, dayEnd) }
+        .collectAsStateWithLifecycle(emptyList())
+    val dietLogs by remember(today) { dao.dietOfDay(today) }
+        .collectAsStateWithLifecycle(emptyList())
+    val gameRecords by remember(today) { dao.gameRecordsBetween(today, dayEnd) }
+        .collectAsStateWithLifecycle(emptyList())
+    val consultIncomes by remember { dao.consultIncomes() }
+        .collectAsStateWithLifecycle(emptyList())
+    val mediaVideos by remember { dao.mediaVideos() }
+        .collectAsStateWithLifecycle(emptyList())
+    val devProjects by remember { dao.devProjects() }
+        .collectAsStateWithLifecycle(emptyList())
+
+    val lines = buildList {
+        if (fitnessLogs.isNotEmpty()) {
+            add("🏃 健身：${fitnessLogs.size} 条 · ${fitnessLogs.sumOf { it.durationMin }} 分钟")
+        }
+        if (dietLogs.isNotEmpty()) add("🍚 饮食：${dietLogs.size} 条记录")
+        val ongoing = devProjects.count { it.status == "进行中" }
+        if (ongoing > 0) add("💻 开发：进行中项目 $ongoing 个")
+        val published = mediaVideos.count { DateUtils.startOfDay(it.publishDate) == today }
+        if (published > 0) add("🎬 自媒体：今日发布 $published 条")
+        val income = consultIncomes.filter { DateUtils.startOfDay(it.date) == today }.sumOf { it.amount }
+        if (income > 0) add("🤝 咨询：今日收入 ${money(income)}")
+        val gameMinutes = gameRecords.sumOf { it.durationMin }
+        if (gameMinutes > 0) add("🎮 游戏：$gameMinutes 分钟")
+    }
+
+    Section(title = "📊 今日记录") {
+        if (lines.isEmpty()) {
+            Text("今天还没有模块记录", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Column { lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) } }
+        }
+    }
+}
+
+@Composable
+private fun ModuleCard(m: SelfModule, planCount: Int, doneCount: Int, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(100.dp),
@@ -199,7 +261,11 @@ private fun ModuleCard(m: SelfModule, planCount: Int, onClick: () -> Unit) {
             Column {
                 Text(m.desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (planCount > 0) {
-                    Text("$planCount 个目标", style = MaterialTheme.typography.labelSmall, color = m.color)
+                    Text(
+                        "今日 $doneCount/$planCount 个目标",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = m.color
+                    )
                 }
             }
         }
@@ -221,7 +287,25 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PlanQuickRow(plan: PlanGoal, onCheck: () -> Unit, onClick: () -> Unit) {
+private fun ModuleGroupHeader(m: SelfModule, done: Int, total: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("${m.emoji} ${m.name}", fontWeight = FontWeight.Medium, color = m.color, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.weight(1f))
+        Text(
+            "$done/$total",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (done >= total) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun PlanQuickRow(plan: PlanGoal, value: Double, onCheck: () -> Unit, onClick: () -> Unit) {
+    val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
+    val done = value >= target
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -232,17 +316,35 @@ private fun PlanQuickRow(plan: PlanGoal, onCheck: () -> Unit, onClick: () -> Uni
             Column(Modifier.weight(1f)) {
                 Text(plan.name, fontWeight = FontWeight.Medium)
                 Text(
-                    "目标 ${plan.targetValue}${plan.unit}",
+                    if (done) {
+                        "✓ 今日已打卡 ${quickValue(value)}/${quickValue(target)}${plan.unit}"
+                    } else {
+                        "今日 ${quickValue(value)}/${quickValue(target)}${plan.unit}"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = onCheck) {
-                Icon(Icons.Filled.Add, contentDescription = "打卡")
+            if (done) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "今日已打卡",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            } else {
+                IconButton(onClick = onCheck) {
+                    Icon(Icons.Filled.Add, contentDescription = "打卡")
+                }
             }
         }
     }
 }
+
+private fun quickValue(v: Double): String =
+    if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.1f", v)
+
+private fun money(v: Double): String =
+    if (v % 1.0 == 0.0) "¥${v.toInt()}" else String.format("¥%.2f", v)
 
 private fun greeting(): String {
     val h = LocalTime.now().hour

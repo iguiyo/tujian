@@ -81,6 +81,25 @@ class PlanRepository(
         true
     }
 
+    /**
+     * 一键快速打卡：当日已达标就拒绝写入。
+     * 事务内复查，避免连点或并发产生重复记录；布尔计划和数值计划都适用。
+     */
+    suspend fun quickCheckIn(plan: PlanGoal, date: Long = DateUtils.startOfToday()): Boolean =
+        db.withTransaction {
+            val sum = checkInDao.getByPlanAndDate(plan.id, date).sumOf { it.value }
+            if (sum >= plan.targetValue) return@withTransaction false
+            checkInDao.insert(
+                PlanCheckIn(
+                    planId = plan.id,
+                    checkDate = date,
+                    value = plan.targetValue,
+                    note = "快速打卡"
+                )
+            )
+            true
+        }
+
     suspend fun updateCheckIn(item: PlanCheckIn) = checkInDao.update(item)
 
     suspend fun deleteCheckIn(item: PlanCheckIn) {
