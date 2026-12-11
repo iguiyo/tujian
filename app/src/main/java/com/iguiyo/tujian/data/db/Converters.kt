@@ -38,7 +38,7 @@ class Converters {
 
     @TypeConverter
     fun stringToAiMode(value: String): AiMode =
-        runCatching { AiMode.valueOf(value) }.getOrDefault(AiMode.CLOUD)
+        runCatching { AiMode.valueOf(value) }.getOrDefault(AiMode.LOCAL)
 
     @TypeConverter
     fun roleToString(value: MessageRole): String = value.name

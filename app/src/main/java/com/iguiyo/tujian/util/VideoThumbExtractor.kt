@@ -29,7 +29,7 @@ object VideoThumbExtractor {
 
         val retriever = MediaMetadataRetriever()
         var bmp: Bitmap? = null
-        return runCatching {
+        return try {
             retriever.setDataSource(videoFile.absolutePath)
             // OPTION_CLOSEST_SYNC 在第一个关键帧附近抽，速度快
             bmp = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
@@ -39,19 +39,19 @@ object VideoThumbExtractor {
             val scaled = if (scale < 1f) {
                 Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true)
             } else b
-            File(thumbFile.parentFile ?: return null, thumbFile.name).let { f ->
-                if (!f.parentFile.exists()) f.parentFile.mkdirs()
-                f.outputStream().use { out ->
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                }
+            val parent = thumbFile.parentFile ?: return null
+            if (!parent.exists()) parent.mkdirs()
+            File(parent, thumbFile.name).outputStream().use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
             }
             thumbRel
-        }.onFailure { Log.w(TAG, "extract failed: ${it.message}") }
-            .getOrNull()
-            .also {
-                bmp?.recycle()
-                retriever.release()
-            }
+        } catch (e: Exception) {
+            Log.w(TAG, "extract failed: ${e.message}")
+            null
+        } finally {
+            bmp?.recycle()
+            runCatching { retriever.release() }
+        }
     }
 
     /** 视频文件 → 封面文件存在就返回封面 File，不存在返回 null */

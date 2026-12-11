@@ -1,31 +1,24 @@
-## v1.0.4 新功能
+## v1.0.28
 
-### 媒体可见（核心）
-- 图鉴详情页：图片 3 列缩略图、视频缩略图+播放按钮、音频列表行
-- 计划详情页：打卡记录下方显示配图缩略图
-- 点击播放：全部用系统默认应用打开图片/视频/音频
+### 移除云端 AI（完全本地化）
+- AI 板块只保留本地 GGUF 离线对话，删除云端配置页、云端客户端与 API Key 存储
+- 数据库升级到 v8：删除 `cloud_ai_config` 表，历史云端会话自动切换为本地会话
+- 移除明文 HTTP 放行配置，仅保留模型下载所需的 HTTPS 访问
+- 图鉴 / 计划的「AI 分析」入口改为使用当前加载的本地模型
 
-### AI 对话界面美化
-- 用户消息靠右、蓝紫色气泡；AI 消息靠左、浅灰色气泡
-- 圆角 20dp，StreamingDots 动画指示器
+### 修复本地模型输出语无伦次（根因）
+- **stale 原生库**：APK 内置的 `libllama_jni.so` 早于采样修复，现已重新编译打包
+- **采样器参数错误**：`llama_sampler_init_penalties` 按新 API 传入
+  `(n_vocab, last_n, repeat, freq, present)`，此前把重复惩罚当成 last_n、repeat 传 0，
+  导致正 logit 被除以 0（inf），采样分布被破坏
+- **KV cache 未清理**：每次生成前调用 `llama_memory_clear`，跨会话/多轮不再复用旧上下文
+- **prompt 溢出**：按 token 预算裁剪历史，超出 `n_ctx` 时保留最近的对话，避免 decode 失败
+- **历史消息污染**：`[THINK:...]` / `[STATS:...]` 等内部标记不再进入模型上下文
+- **UTF-8 截断**：生成长度用尽时裁掉不完整的 UTF-8 尾部，避免乱码
 
-### 导出能力
-- Word：导出 .html，UTF-8 BOM + 中文字体 Word/WPS 可直接打开
-- PDF：A4 自动分页、表头紫底白字、长备注自动换行
-- CSV：已有
-
-### AI 评价分析入口
-- 计划详情 → 右上角菜单 → 让 AI 分析 → 自动构造 prompt 开新 AI 会话
-
-### llama.cpp 本地原生库
-- 5 个 so 库已内置：libllama.so 50.5MB + ggml 三件套 + libllama_jni.so
-- 设备可直接加载 GGUF 模型本地推理
-
-### 图标
-- 黑框圆角方框 + 居中白色 stylized G 字母
-- 紫色渐变背景 (#6B3FA0 到 #4A2E7A)
+### 其他修复
+- 视频封面抽帧的 MediaMetadataRetriever 泄漏与空指针告警
 
 ---
 
-APK 大小: 74.45 MB
-目标设备: Android 8.0+ (API 26+), arm64-v8a
+APK 目标设备: Android 8.0+ (API 26+), arm64-v8a

@@ -29,6 +29,9 @@ data class RuntimeState(
 /**
  * 本地模型生命周期管理者。
  * 严格区分「释放运行内存」与「删除磁盘文件」：本类只负责前者。
+ *
+ * 关于上下文：JNI 层每次 generate 前都会清空 KV cache，
+ * 因此这里不需要为了清缓存反复 unload/reload 引擎（那会导致状态混乱和闪退）。
  */
 class LocalModelManager(
     private val engine: LlamaEngine = NativeLlamaEngine()
@@ -64,9 +67,8 @@ class LocalModelManager(
         }
         _state.value = RuntimeState(RuntimeStatus.LOADING, modelId, modelName)
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-        // context size 根据模型大小和手机 RAM 智能决定
-        // 之前压到 1024 太保守，prompt+生成可能顶住 KV cache → 发散
-        val contextSize = (settings.localContextSize).coerceAtMost(2048)
+        // 低配设备上下文 1024~2048；prompt 超长时由 JNI 侧按 token 裁剪，不会顶爆 KV cache
+        val contextSize = settings.localContextSize.coerceIn(512, 2048)
         val ok = withContext(Dispatchers.Default) {
             runCatching { engine.load(modelPath, contextSize, threads) }.getOrDefault(false)
         }
@@ -87,7 +89,7 @@ class LocalModelManager(
     /** 手动卸载：释放运行内存与 KV Cache，保留模型文件 */
     fun unload() {
         runCatching { engine.unload() }
-        handle = 0L
+        loadedModel = null
         _state.value = RuntimeState()
     }
 
@@ -98,20 +100,17 @@ class LocalModelManager(
 
     fun releaseNow() {
         runCatching { engine.unload() }
-        handle = 0L
+        loadedModel = null
         _state.value = RuntimeState()
     }
-
-    // JNI handle 缓存，避免 engine 内部没暴露
-    private var handle: Long = 0L
 
     /**
      * 本地离线推理。
      *
-     * 闪退三连防：
-     * 1. 每次 generate 前强制 reload engine → 清空 native KV cache
-     * 2. prompt 只保留最近 3 轮对话（约 6 条），每条 ≤ 500 字
-     * 3. context size 限制 ≤ 1024，1.5B Q4 模型足够
+     * 稳定性要点：
+     * 1. JNI 每次生成前 llama_memory_clear 清空 KV cache，位置永远从 0 开始
+     * 2. prompt 只保留最近若干轮、限制字符数，JNI 再按 token 上限裁剪，避免 context 溢出
+     * 3. 历史消息中的 [THINK]/[STATS] 等内部标记不会进入 prompt（见 buildPrompt）
      */
     fun generate(
         turns: List<ChatTurn>,
@@ -119,56 +118,34 @@ class LocalModelManager(
         systemPrompt: String = ""
     ): Flow<String> = flow {
         Log.i(TAG, "generate: isLoaded=${engine.isLoaded} available=${engine.available} turns=${turns.size}")
-        if (!engine.isLoaded) {
-            throw IllegalStateException("请先在「本地模型管理」中加载模型")
-        }
         if (!engine.available) {
             throw IllegalStateException("当前安装包未内置 llama.cpp 原生库")
         }
-
-        // ★ 防闪退 1：第二次起（有 history）才 reload 清 KV cache
-        val loaded = loadedModel
-        val needReload = turns.size > 2  // 至少 1 轮对话才 reload（user + assistant 各 1 条）
-        if (loaded != null && needReload) {
-            Log.i(TAG, "generate: reload engine 清 KV cache (turns=${turns.size})")
-            withContext(Dispatchers.Default) {
-                runCatching { engine.unload() }
-                val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-                val ctx = settings.localContextSize.coerceAtMost(2048)
-                val ok = runCatching { engine.load(loaded.filePath, ctx, threads) }.getOrDefault(false)
-                if (!ok) {
-                    Log.e(TAG, "generate: reload engine 失败")
-                    throw IllegalStateException("模型 reload 失败，请重新加载")
-                }
-            }
+        if (!engine.isLoaded) {
+            throw IllegalStateException("请先在「本地模型管理」中加载模型")
         }
 
-        // ★ 防发散：每次 generate 必须让模型知道要从 <|im_start|>assistant\n 开始写
-        val prompt = buildPrompt(turns, systemPrompt)
-        if (prompt.length > 3500) {
-            Log.w(TAG, "generate: prompt ${prompt.length} 字符过长，截断")
-        }
-        Log.i(TAG, "generate: prompt=${prompt.length}char")
+        val contextSize = settings.localContextSize.coerceIn(512, 2048)
+        val maxTokens = settings.localMaxTokens.coerceIn(32, 256)
+        val prompt = buildPrompt(turns, systemPrompt, contextSize, maxTokens)
+        Log.i(TAG, "generate: prompt=${prompt.length}char ctx=$contextSize maxTokens=$maxTokens")
 
         val params = GenParams(
-            maxTokens = settings.localMaxTokens.coerceAtMost(256),
-            temperature = settings.localTemperature,
-            topP = settings.localTopP,
-            topK = settings.localTopK,
-            repeatPenalty = settings.localRepeatPenalty
+            maxTokens = maxTokens,
+            temperature = settings.localTemperature.coerceIn(0.1f, 1.2f),
+            topP = settings.localTopP.coerceIn(0.1f, 1f),
+            topK = settings.localTopK.coerceIn(1, 200),
+            repeatPenalty = settings.localRepeatPenalty.coerceIn(1.0f, 1.5f)
         )
-        Log.i(TAG, "generate: prompt=${prompt.length}char maxTokens=${params.maxTokens}")
 
-        // ★ 防闪退 3：engine.generate 用 runCatching 包裹
         val result = runCatching {
             withContext(Dispatchers.Default) { engine.generate(prompt, params) }
         }
         if (result.isFailure) {
             Log.e(TAG, "generate: engine 调用失败", result.exceptionOrNull())
-            throw RuntimeException("本地推理崩溃：${result.exceptionOrNull()?.message}", result.exceptionOrNull())
+            throw RuntimeException("本地推理失败：${result.exceptionOrNull()?.message}", result.exceptionOrNull())
         }
 
-        // ★ 输出后处理：native 层虽然加了 EOG 检测，但这里再保险一层
         val raw = result.getOrDefault("")
         val text = sanitizeOutput(raw)
         if (text.isBlank()) {
@@ -177,36 +154,66 @@ class LocalModelManager(
         }
         Log.i(TAG, "generate: raw=${raw.length}char → cleaned=${text.length}char")
 
-        // 流式模拟
+        // 流式模拟（本地推理是一次性返回的）
         var index = 0
-        val chunk = 3
+        val chunk = 4
         while (index < text.length) {
             val end = (index + chunk).coerceAtMost(text.length)
             emit(text.substring(index, end))
             index = end
-            delay(16)
+            delay(10)
         }
         Log.i(TAG, "generate: 完成")
     }
 
-    /** ChatML 模板（Qwen/Llama 通用），严格截断防 context 爆 */
-    private fun buildPrompt(turns: List<ChatTurn>, systemPrompt: String): String {
-        // ★ 只保留最近 3 轮（最多 6 条），每条 ≤ 500 字
-        val recent = turns.takeLast(6)
-        val sb = StringBuilder()
+    /**
+     * ChatML 模板（Qwen/Llama 通用）。
+     * 按「最近的消息优先」填充，总字符数受 context 预算约束；JNI 侧还会按 token 上限再裁一次。
+     */
+    private fun buildPrompt(
+        turns: List<ChatTurn>,
+        systemPrompt: String,
+        contextSize: Int,
+        maxTokens: Int
+    ): String {
         val system = systemPrompt.ifBlank {
             "你是一个中文助手。必须使用简体中文回答，简洁、准确、友好。禁止输出韩文、日文或其他语言。回答要有条理。"
         }
+        // 预留 64 个 token 给 ChatML 结构，其余留给对话内容
+        val tokenBudget = (contextSize - maxTokens - 64).coerceAtLeast(128)
+        // 中文约 1 token/字，这里按 2 字/token 放宽，最终由 JNI 按 token 精确裁剪
+        val charBudget = (tokenBudget * 2).coerceAtMost(2400)
 
+        val picked = ArrayList<ChatTurn>()
+        var used = system.length
+        for (turn in turns.asReversed()) {
+            val text = cleanTurnText(turn.content)
+            if (text.isEmpty()) continue
+            val remain = charBudget - used
+            if (remain <= 0) break
+            val capped = if (text.length > remain) text.take(remain) else text
+            picked.add(turn.copy(content = capped, parts = emptyList()))
+            used += capped.length + 16
+        }
+        picked.reverse()
+
+        val sb = StringBuilder()
         sb.append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
-        recent.forEach { turn ->
+        picked.forEach { turn ->
             sb.append("<|im_start|>").append(turn.role).append("\n")
-                .append(turn.content.take(500))  // ★ 每条 ≤ 500 字
+                .append(turn.content)
                 .append("<|im_end|>\n")
         }
         sb.append("<|im_start|>assistant\n")
         return sb.toString()
     }
+
+    private val thinkMarker = Regex("""\[THINK:[\s\S]*?\]""")
+    private val statsMarker = Regex("""\[STATS:[\s\S]*?\]""")
+
+    /** 去掉持久化用的内部标记，避免模型模仿输出 */
+    private fun cleanTurnText(content: String): String =
+        statsMarker.replace(thinkMarker.replace(content, ""), "").trim()
 
     /**
      * 清理模型输出中的 ChatML 残留、EOG、think 标签。
@@ -237,18 +244,14 @@ class LocalModelManager(
         text = text.replace(Regex("<[^<>]{1,30}>"), "")
         text = text.replace(Regex("</[^<>]{1,30}>"), "")
 
-        // 5. 如果有 "Sorry it" 这种明显乱码开头，截掉
-        val sorryIdx = text.indexOf("Sorry it")
-        if (sorryIdx in 0..30) text = text.substring(0, sorryIdx)
-
-        // 6. 清理
+        // 5. 清理
         text = text.trim()
 
-        // 7. 如果清理后只剩一堆奇怪符号，返回空让上层处理
+        // 6. 中文比例仅用于诊断日志
         val chineseRatio = text.filter { it.code in 0x4e00..0x9fff }.length.toFloat() /
             (text.length.coerceAtLeast(1))
         if (text.length > 20 && chineseRatio < 0.1f) {
-            Log.w(TAG, "sanitizeOutput: 中文比例过低 ($chineseRatio)，判定为乱码")
+            Log.w(TAG, "sanitizeOutput: 中文比例过低 ($chineseRatio)，请检查模型与提示词")
         }
 
         return text

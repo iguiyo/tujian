@@ -73,13 +73,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.ai.ChatTurn
-import com.iguiyo.tujian.ai.CloudAiClient
 import com.iguiyo.tujian.ai.MessagePart
 import com.iguiyo.tujian.ai.ModelCapabilities
 import com.iguiyo.tujian.data.db.entity.AiSession
 import com.iguiyo.tujian.data.model.AiMode
 import com.iguiyo.tujian.data.model.MessageRole
-import com.iguiyo.tujian.ui.components.ModeBadgeCloud
 import com.iguiyo.tujian.ui.components.ModeBadgeLocal
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.GenStats
@@ -136,33 +134,30 @@ fun ChatScreen(
 
     LaunchedEffect(sessionId) { session = AppGraph.aiRepository.session(sessionId) }
 
-    // 计算能力（云端按模型名，本地默认支持 Vision + 多模态 + 文件）
+    // 本地模型能力（有 mmproj 才标记为多模态）
     var capabilities by remember { mutableStateOf(ModelCapabilities(false, false, false, false, 0)) }
     LaunchedEffect(session?.mode, sessionId) {
         val s = session ?: run {
             capabilities = ModelCapabilities(false, false, false, false, 0)
             return@LaunchedEffect
         }
-        capabilities = when (s.mode) {
-            AiMode.CLOUD -> {
-                val cfg = AppGraph.settingsRepository.currentCloud()
-                ModelCapabilities.forCloud(cfg.model)
-            }
-            // 本地：不管有没有 mmproj 都给基础能力（图片会降级为文本描述）
-            AiMode.LOCAL -> {
-                val loaded = AppGraph.runtimeModelManager.loadedModel
-                val model = loaded ?: AppGraph.modelRepository.modelsSnapshot().firstOrNull()
-                if (model != null) ModelCapabilities.forLocal(model).copy(supportsVision = true)
-                else ModelCapabilities(true, true, false, true, 0)
-            }
+        val loaded = AppGraph.runtimeModelManager.loadedModel
+        val model = loaded ?: AppGraph.modelRepository.modelsSnapshot()
+            .firstOrNull { it.displayName == s.modelName }
+            ?: AppGraph.modelRepository.modelsSnapshot().firstOrNull()
+        capabilities = if (model != null) {
+            ModelCapabilities.forLocal(model)
+        } else {
+            ModelCapabilities(false, false, false, false, 0)
         }
     }
 
-    // 本地模式自动加载模型
+    // 本地模式自动加载模型（优先加载该会话记录的模型）
     LaunchedEffect(session?.mode, sessionId) {
         if (session?.mode == AiMode.LOCAL && !AppGraph.runtimeModelManager.isLoaded) {
             val models = AppGraph.modelRepository.modelsSnapshot()
-            val first = models.firstOrNull()
+            val first = models.firstOrNull { it.displayName == session?.modelName }
+                ?: models.firstOrNull()
             if (first != null) {
                 val s = AppGraph.settingsRepository.current()
                 AppGraph.runtimeModelManager.load(first.id, first.filePath, first.displayName, s)
@@ -233,7 +228,7 @@ fun ChatScreen(
             streamingStats = null
             try {
                 AppGraph.aiRepository.addMessage(sessionId, MessageRole.USER, storedContent)
-                if (currentSession.title == "新对话" || currentSession.title == "云端对话" || currentSession.title == "本地对话") {
+                if (currentSession.title == "新对话" || currentSession.title == "本地对话") {
                     AppGraph.aiRepository.renameSession(currentSession, text.ifBlank { "图片分析" }.take(16))
                 }
                 val history = AppGraph.aiRepository.history(sessionId)
@@ -242,26 +237,23 @@ fun ChatScreen(
                     .map { m ->
                         val role = if (m.role == MessageRole.USER) "user" else "assistant"
                         val imgs = IMG_PATTERN.findAll(m.content).map { it.groupValues[1] }.toList()
-                        val cleanText = IMG_PATTERN.replace(m.content, "").trim()
+                        // 去掉图片、思考过程、耗时统计等内部标记，避免污染模型上下文
+                        var cleanText = IMG_PATTERN.replace(m.content, "")
+                        cleanText = THINK_PATTERN.replace(cleanText, "")
+                        cleanText = STATS_PATTERN.replace(cleanText, "").trim()
                         val partsList = mutableListOf<MessagePart>()
                         if (cleanText.isNotBlank()) partsList += MessagePart.Text(cleanText)
                         imgs.forEach { partsList += MessagePart.VisionImage(it) }
                         ChatTurn(role = role, content = cleanText, parts = partsList)
                     }
-                val flow = if (currentSession.mode == AiMode.CLOUD) {
-                    val config = AppGraph.settingsRepository.currentCloud()
-                    val key = AppGraph.settingsRepository.apiKeyOf(config)
-                    CloudAiClient.streamChat(config, key, turns)
-                } else {
-                    val localTurns = turns.map { t ->
-                        if (t.hasImages) {
-                            val imgText = "（用户发送了 ${t.parts.filterIsInstance<MessagePart.VisionImage>().size} 张图片）"
-                            ChatTurn(role = t.role, content = (t.pureText + " " + imgText).trim())
-                        } else t
-                    }
-                    val settings = AppGraph.settingsRepository.current()
-                    AppGraph.runtimeModelManager.generate(localTurns, settings)
+                val localTurns = turns.map { t ->
+                    if (t.hasImages) {
+                        val imgText = "（用户发送了 ${t.parts.filterIsInstance<MessagePart.VisionImage>().size} 张图片）"
+                        ChatTurn(role = t.role, content = (t.pureText + " " + imgText).trim())
+                    } else t
                 }
+                val settings = AppGraph.settingsRepository.current()
+                val flow = AppGraph.runtimeModelManager.generate(localTurns, settings)
                 flow.collect { delta ->
                     if (thinking) thinking = false
                     streamText += delta
@@ -331,7 +323,7 @@ fun ChatScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(session?.title ?: "对话")
                             Spacer(Modifier.size(8.dp))
-                            if (session?.mode == AiMode.LOCAL) ModeBadgeLocal() else ModeBadgeCloud()
+                            ModeBadgeLocal()
                         }
                         // 系统状态条
                         sysStats?.let { s ->
@@ -339,7 +331,7 @@ fun ChatScreen(
                                 else if (s.memPct > 70) Color(0xFFF57C00)
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             Text(
-                                "💾 ${s.usedMemMB}MB/${s.totalMemMB}MB · 🌡️ ${s.temperatureC?.let { "%.0f°C".format(it) } ?: "--"} · ${if (session?.mode == AiMode.LOCAL) "本地·${s.cpuCores}核" else "云端"}",
+                                "💾 ${s.usedMemMB}MB/${s.totalMemMB}MB · 🌡️ ${s.temperatureC?.let { "%.0f°C".format(it) } ?: "--"} · 本地·${s.cpuCores}核",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = loadingColor
                             )
@@ -410,7 +402,7 @@ fun ChatScreen(
                             .padding(8.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        // 加号：本地和云端都显示
+                        // 加号：支持图片/文件附件
                         Box {
                             IconButton(
                                 onClick = { addMenuOpen = true },
@@ -450,8 +442,7 @@ fun ChatScreen(
                             onValueChange = { input = it },
                             modifier = Modifier.weight(1f),
                             placeholder = {
-                                val hint = if (session?.mode == AiMode.LOCAL) "本地离线对话（图片会降级为文本）"
-                                    else "输入消息…（支持图片/文字）"
+                                val hint = "本地离线对话（图片会降级为文本）"
                                 Text(hint)
                             },
                             maxLines = 4,
@@ -481,15 +472,11 @@ fun ChatScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        if (session?.mode == AiMode.LOCAL) "本地离线模型对话" else "云端 AI 对话",
+                        "本地离线模型对话",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        when {
-                            capabilities.supportsVision -> "支持图片 + 文字输入"
-                            session?.mode == AiMode.LOCAL -> "纯文本对话"
-                            else -> "所有对话记录仅保存在本机"
-                        },
+                        if (capabilities.supportsVision) "支持图片 + 文字输入" else "纯文本对话（离线，仅保存在本机）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

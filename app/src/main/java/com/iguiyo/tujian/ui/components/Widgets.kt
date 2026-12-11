@@ -215,9 +215,6 @@ fun InfoRow(label: String, value: String) {
 }
 
 @Composable
-fun ModeBadgeCloud(text: String = "云端") = Badge(text, MaterialTheme.colorScheme.primary)
-
-@Composable
 fun ModeBadgeLocal(text: String = "本地") = Badge(text, MaterialTheme.colorScheme.tertiary)
 
 @Composable

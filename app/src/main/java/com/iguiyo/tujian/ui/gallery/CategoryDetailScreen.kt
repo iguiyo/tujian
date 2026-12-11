@@ -706,8 +706,8 @@ private suspend fun createGalleryAnalysisSession(categoryName: String, records: 
     val repo = AppGraph.aiRepository
     val sid = repo.createSession(
         title = "${categoryName} · AI 分析",
-        mode = com.iguiyo.tujian.data.model.AiMode.CLOUD,
-        modelName = "云端模型"
+        mode = com.iguiyo.tujian.data.model.AiMode.LOCAL,
+        modelName = AppGraph.runtimeModelManager.loadedModel?.displayName ?: "本地模型"
     )
     repo.addMessage(sid, com.iguiyo.tujian.data.model.MessageRole.USER, prompt)
     return sid

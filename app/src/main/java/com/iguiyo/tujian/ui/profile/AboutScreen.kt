@@ -71,7 +71,7 @@ fun AboutScreen(onBack: () -> Unit) {
             SectionCard(title = "项目说明") {
                 Text(
                     "图鉴是一款纯本地优先的安卓应用：图鉴记录、计划打卡、AI 对话与模型清单全部保存在本机私有目录，" +
-                            "不会主动上传任何用户数据。联网仅发生在云端 AI 请求与模型文件下载。",
+                            "不会主动上传任何用户数据。联网仅发生在本地模型文件下载时。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

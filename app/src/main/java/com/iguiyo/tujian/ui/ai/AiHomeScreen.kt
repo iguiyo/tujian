@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -54,7 +53,6 @@ import com.iguiyo.tujian.data.model.AiMode
 import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
-import com.iguiyo.tujian.ui.components.ModeBadgeCloud
 import com.iguiyo.tujian.ui.components.ModeBadgeLocal
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
@@ -71,16 +69,26 @@ fun AiHomeScreen(navController: NavHostController) {
     var renameTarget by remember { mutableStateOf<AiSession?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<AiSession?>(null) }
-    var showNewDialog by remember { mutableStateOf(false) }
+
+    fun newChat() {
+        if (runtime.status != RuntimeStatus.LOADED) {
+            context.toast("请先在「本地模型管理」中加载模型")
+            navController.navigate(Routes.MODEL_MANAGE)
+            return
+        }
+        scope.launch {
+            val id = AppGraph.aiRepository.createSession(
+                "本地对话", AiMode.LOCAL, runtime.modelName.ifBlank { "本地模型" }
+            )
+            navController.navigate(Routes.aiChat(id))
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("AI") },
                 actions = {
-                    IconButton(onClick = { navController.navigate(Routes.CLOUD_CONFIG) }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "云端配置")
-                    }
                     IconButton(onClick = { navController.navigate(Routes.MODEL_MANAGE) }) {
                         Icon(Icons.Filled.List, contentDescription = "本地模型")
                     }
@@ -89,7 +97,7 @@ fun AiHomeScreen(navController: NavHostController) {
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { showNewDialog = true },
+                onClick = { newChat() },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("新建对话") }
             )
@@ -97,7 +105,7 @@ fun AiHomeScreen(navController: NavHostController) {
     ) { padding ->
         if (sessions.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                EmptyState("还没有对话\n支持云端大模型和本地 GGUF 离线模型")
+                EmptyState("还没有对话\n仅支持本地 GGUF 模型离线对话")
             }
             return@Scaffold
         }
@@ -123,7 +131,7 @@ fun AiHomeScreen(navController: NavHostController) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(session.title, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.size(8.dp))
-                                if (session.mode == AiMode.CLOUD) ModeBadgeCloud() else ModeBadgeLocal()
+                                ModeBadgeLocal()
                             }
                             Text(
                                 listOfNotNull(
@@ -157,39 +165,6 @@ fun AiHomeScreen(navController: NavHostController) {
                 }
             }
         }
-    }
-
-    if (showNewDialog) {
-        AlertDialog(
-            onDismissRequest = { showNewDialog = false },
-            title = { Text("新建对话") },
-            text = {
-                Column {
-                    Text("选择对话模式：")
-                    Spacer(Modifier.size(10.dp))
-                    TextButton(onClick = {
-                        scope.launch {
-                            val id = AppGraph.aiRepository.createSession("云端对话", AiMode.CLOUD, "云端模型")
-                            showNewDialog = false
-                            navController.navigate(Routes.aiChat(id))
-                        }
-                    }) { Text("☁️ 云端对话") }
-                    TextButton(onClick = {
-                        if (runtime.status != RuntimeStatus.LOADED) {
-                            context.toast("请先在「本地模型管理」加载模型")
-                        }
-                        scope.launch {
-                            val id = AppGraph.aiRepository.createSession(
-                                "本地对话", AiMode.LOCAL, runtime.modelName.ifBlank { "本地模型" }
-                            )
-                            showNewDialog = false
-                            navController.navigate(Routes.aiChat(id))
-                        }
-                    }) { Text("📱 本地模型对话") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showNewDialog = false }) { Text("取消") } }
-        )
     }
 
     renameTarget?.let { session ->

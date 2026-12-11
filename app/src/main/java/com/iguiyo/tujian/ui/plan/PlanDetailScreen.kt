@@ -638,8 +638,8 @@ private suspend fun createAnalysisSession(plan: PlanGoal, checkIns: List<PlanChe
 
     val sessionId = AppGraph.aiRepository.createSession(
         title = "分析：${plan.name}",
-        mode = AiMode.CLOUD,
-        modelName = "云端模型"
+        mode = AiMode.LOCAL,
+        modelName = AppGraph.runtimeModelManager.loadedModel?.displayName ?: "本地模型"
     )
     AppGraph.aiRepository.addMessage(sessionId, MessageRole.USER, prompt)
     return sessionId

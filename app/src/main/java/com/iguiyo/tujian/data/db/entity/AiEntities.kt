@@ -11,7 +11,7 @@ import com.iguiyo.tujian.data.model.MessageRole
 data class AiSession(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
-    val mode: AiMode = AiMode.CLOUD,
+    val mode: AiMode = AiMode.LOCAL,
     val modelName: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()

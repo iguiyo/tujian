@@ -159,7 +159,7 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                     ) {
                         Text(
                             "当前安装包未内置 llama.cpp 原生库（libllama_jni.so），本地推理暂不可用。\n" +
-                                    "使用 -PwithLlama=true 并安装 NDK 后可编译接入；模型下载、导入、管理与云端对话不受影响。",
+                                    "请安装包含原生库的完整安装包；模型下载与导入功能不受影响。",
                             modifier = Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodySmall
                         )

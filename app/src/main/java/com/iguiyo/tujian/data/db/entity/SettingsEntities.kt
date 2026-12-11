@@ -3,24 +3,6 @@ package com.iguiyo.tujian.data.db.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** 云端 AI 配置（密钥密文保存在此表，禁止明文） */
-@Entity(tableName = "cloud_ai_config")
-data class CloudAiConfig(
-    @PrimaryKey val id: Int = 1,
-    val baseUrl: String = "https://api.openai.com/v1",
-    /** Keystore AES-GCM 加密后的 Base64 密文 */
-    val apiKeyCipher: String = "",
-    val model: String = "gpt-4o-mini",
-    /** 温度：0=确定，1=发散。云端/本地都建议 0.5 */
-    val temperature: Float = 0.5f,
-    /** 单次最大生成 token，建议 ≤512（小模型超长会发散） */
-    val maxTokens: Int = 512,
-    val topP: Float = 0.85f,
-    val systemPrompt: String = "",
-    val timeoutSeconds: Int = 60,
-    val maxRetries: Int = 2
-)
-
 /** 全局 App 设置（单行，id 固定为 1） */
 @Entity(tableName = "app_settings")
 data class AppSettings(

@@ -28,7 +28,6 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.AppSettings
 import com.iguiyo.tujian.ui.ai.AiHomeScreen
 import com.iguiyo.tujian.ui.ai.ChatScreen
-import com.iguiyo.tujian.ui.ai.CloudConfigScreen
 import com.iguiyo.tujian.ui.ai.ModelDownloadScreen
 import com.iguiyo.tujian.ui.ai.ModelManageScreen
 import com.iguiyo.tujian.ui.gallery.CategoryDetailScreen
@@ -158,9 +157,6 @@ fun AppRoot() {
                         onBack = { navController.popBackStack() }
                     )
                 }
-                composable(Routes.CLOUD_CONFIG) {
-                    CloudConfigScreen(onBack = { navController.popBackStack() })
-                }
                 composable(Routes.MODEL_MANAGE) {
                     ModelManageScreen(
                         navController = navController,
@@ -175,10 +171,7 @@ fun AppRoot() {
                     ThemeScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.AI_SETTINGS) {
-                    AiSettingsScreen(
-                        navController = navController,
-                        onBack = { navController.popBackStack() }
-                    )
+                    AiSettingsScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.MEDIA_SETTINGS) {
                     MediaSettingsScreen(onBack = { navController.popBackStack() })

@@ -3,14 +3,14 @@
 一款纯本地优先的安卓私人记录与目标追踪工具。
 
 - **不收集任何用户数据**：图鉴记录、计划打卡、AI 对话、self 模块全部保存在本机私有目录
-- **不主动上传**：联网仅发生在云端 AI 请求与模型文件下载
-- **可离线 AI**：内置 llama.cpp 推理引擎，加载 GGUF 模型后可完全离线对话
+- **不主动上传**：联网仅发生在本地模型文件下载
+- **可离线 AI**：内置 llama.cpp 推理引擎，加载 GGUF 模型后可完全离线对话（无云端 AI）
 
 | 模块 | 说明 |
 |---|---|
 | 📖 图鉴 | 多栏目自由记录（观影/读书/追剧/原创...），每栏目自定义字段 |
 | ✅ 计划 | 目标追踪 + 打卡日历，折线图查看趋势 |
-| 🤖 AI | 云端 / 本地 GGUF 双引擎，思考折叠、流式输出 |
+| 🤖 AI | 仅本地 GGUF 离线对话，思考折叠、流式输出 |
 | 👤 self | 健身 / 饮食 / 开发 / 自媒体 / 咨询 / 游戏 六个子模块 |
 
 ---
@@ -43,7 +43,7 @@ sdk.dir=D:\\your\\android-sdk
 
 ### 启用本地 GGUF 推理（可选）
 
-默认安装包**不包含** llama.cpp 原生库，云端 AI、模型下载 / 导入 / 管理功能均正常可用。
+默认安装包**已内置** arm64-v8a 的 llama.cpp 原生库，导入/下载 GGUF 模型后即可离线对话。
 
 ```powershell
 .\build-llama.ps1
@@ -55,7 +55,7 @@ sdk.dir=D:\\your\\android-sdk
 
 ```
 app/src/main/java/com/iguiyo/tujian
-├── ai/              # LlamaEngine + NativeLlamaEngine + LocalModelManager + CloudAiClient
+├── ai/              # LlamaEngine + NativeLlamaEngine + LocalModelManager + 模型下载
 ├── data/
 │   ├── db/          # Room v4（15 张表：图鉴/计划/self 6 模块/AI 设置）
 │   └── entity/      # 数据实体
@@ -75,7 +75,7 @@ app/src/main/jniLibs/arm64-v8a/  # 预编译的 5 个 .so（可选）
 ## 数据与隐私
 
 - 所有业务数据保存在 `getExternalFilesDir()` / 内部存储，媒体文件只保存相对路径
-- 云端 API Key 使用 Android Keystore AES-GCM 加密后入库
+- 应用完全本地运行，不包含任何云端 AI 接口与密钥存储
 - 删除应用即删除全部本地数据
 - 应用私有目录、不申请 MANAGE_EXTERNAL_STORAGE
 

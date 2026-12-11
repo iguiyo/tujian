@@ -7,7 +7,6 @@ import androidx.room.Update
 import com.iguiyo.tujian.data.db.entity.AiMessage
 import com.iguiyo.tujian.data.db.entity.AiSession
 import com.iguiyo.tujian.data.db.entity.AppSettings
-import com.iguiyo.tujian.data.db.entity.CloudAiConfig
 import com.iguiyo.tujian.data.db.entity.LocalModelInfo
 import kotlinx.coroutines.flow.Flow
 
@@ -93,16 +92,4 @@ interface SettingsDao {
 
     @Update
     suspend fun update(item: AppSettings)
-
-    @Query("SELECT * FROM cloud_ai_config WHERE id = 1")
-    fun observeCloudConfig(): Flow<CloudAiConfig?>
-
-    @Query("SELECT * FROM cloud_ai_config WHERE id = 1")
-    suspend fun getCloudConfig(): CloudAiConfig?
-
-    @Insert
-    suspend fun insertCloudConfig(item: CloudAiConfig)
-
-    @Update
-    suspend fun updateCloudConfig(item: CloudAiConfig)
 }

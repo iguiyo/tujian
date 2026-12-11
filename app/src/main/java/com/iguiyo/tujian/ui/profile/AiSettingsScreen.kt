@@ -19,7 +19,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,10 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.ai.ModelSource
-import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.components.toast
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +44,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AiSettingsScreen(navController: NavHostController, onBack: () -> Unit) {
+fun AiSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -92,18 +89,6 @@ fun AiSettingsScreen(navController: NavHostController, onBack: () -> Unit) {
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SectionCard(title = "云端 AI") {
-                Text(
-                    "接口地址、模型名、密钥与生成参数在「云端 AI 配置」中单独管理。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { navController.navigate(Routes.CLOUD_CONFIG) }) {
-                    Text("打开发云端 AI 配置")
-                }
-            }
-
             SectionCard(title = "模型下载源") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ModelSource.entries.forEach { item ->

@@ -38,7 +38,6 @@ object Routes {
 
     // AI
     const val AI_CHAT = "ai/chat/{sessionId}"
-    const val CLOUD_CONFIG = "ai/cloud"
     const val MODEL_MANAGE = "ai/models"
     const val MODEL_DOWNLOAD = "ai/models/download"
 

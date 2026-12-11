@@ -30,7 +30,6 @@ import kotlinx.coroutines.launch
         AiSession::class,
         AiMessage::class,
         LocalModelInfo::class,
-        CloudAiConfig::class,
         AppSettings::class,
         // self 专属模块
         FitnessLog::class,
@@ -48,7 +47,7 @@ import kotlinx.coroutines.launch
         GameItem::class,
         GameRecord::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -271,6 +270,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // 移除云端 AI：删除配置表，并把历史云端会话切换为本地会话
+                db.execSQL("DROP TABLE IF EXISTS cloud_ai_config")
+                db.execSQL("UPDATE ai_session SET mode = 'LOCAL' WHERE mode = 'CLOUD'")
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -278,7 +285,10 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
+                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
+                    )
                     .addCallback(seedCallback)
                     .fallbackToDestructiveMigration()
                     .build()
