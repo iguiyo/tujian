@@ -313,8 +313,16 @@ private val RECOMMENDED_MODELS = listOf(
     ModelPick("microsoft/Phi-3-mini-4k-instruct-GGUF", "phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini Q4", "3.8B", "Q4_K_M"),
     // Mistral 系列
     ModelPick("Mistralai/Mistral-7B-Instruct-v0.3-GGUF", "mistral-7b-instruct-v0.3.Q4_K_M.gguf", "Mistral 7B Q4 (大)", "7B", "Q4_K_M"),
+    // Qwen3 混合推理系列（可在对话栏切换思考 / 直接回答）
+    ModelPick("Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q4_K_M.gguf", "Qwen3 0.6B (轻量思考)", "0.6B", "Q4_K_M"),
+    ModelPick("Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q4_K_M.gguf", "Qwen3 1.7B (思考推荐)", "1.7B", "Q4_K_M"),
+    ModelPick("Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", "Qwen3 4B (高质量思考)", "4B", "Q4_K_M"),
+    // 编程与更大参数模型
+    ModelPick("Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", "Qwen2.5 Coder 1.5B (编程)", "1.5B", "Q4_K_M"),
+    ModelPick("Qwen/Qwen2.5-7B-Instruct-GGUF", "qwen2.5-7b-instruct-q4_k_m.gguf", "Qwen2.5 7B Q4 (大)", "7B", "Q4_K_M"),
     // DeepSeek R1 推理系列（中文推理）
     ModelPick("unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF", "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf", "DeepSeek R1 1.5B (思考)", "1.5B", "Q4_K_M"),
+    ModelPick("unsloth/DeepSeek-R1-Distill-Qwen-7B-GGUF", "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf", "DeepSeek R1 7B (思考·大)", "7B", "Q4_K_M"),
 )
 
 @Composable
@@ -382,8 +390,8 @@ private fun ModelRecommendationPanel(
 }
 
 private fun paramSizeToEstMb(size: String): Long = when(size) {
-    "0.5B" -> 500; "1B" -> 900; "1.5B" -> 1300
-    "2.7B" -> 2200; "3B" -> 2600; "3.8B" -> 3300; "7B" -> 6000
+    "0.5B" -> 500; "0.6B" -> 600; "1B" -> 900; "1.5B" -> 1300; "1.7B" -> 1500
+    "2.7B" -> 2200; "3B" -> 2600; "3.8B" -> 3300; "4B" -> 3500; "7B" -> 6000
     else -> 2000
 }
 

@@ -64,6 +64,7 @@ import com.iguiyo.tujian.data.db.entity.PlanGoal
 import com.iguiyo.tujian.data.model.AiMode
 import com.iguiyo.tujian.data.model.CycleType
 import com.iguiyo.tujian.data.model.MessageRole
+import com.iguiyo.tujian.data.model.TrackType
 import com.iguiyo.tujian.data.repo.PlanStats
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.ConfirmDialog
@@ -127,6 +128,9 @@ fun PlanDetailScreen(
             .mapValues { entry -> entry.value.sumOf { it.value } }
     }
     val achievedMap = sumsByDate.mapValues { it.value >= currentPlan.targetValue }
+    val todayChecked = checkIns.any {
+        DateUtils.startOfDay(it.checkDate) == DateUtils.startOfToday()
+    }
 
     Scaffold(
         topBar = {
@@ -231,9 +235,21 @@ fun PlanDetailScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = {
-                        checkInDate = DateUtils.startOfToday()
-                        showCheckIn = true
-                    }) { Text("＋ 今日打卡 / 补录") }
+                        if (currentPlan.trackType == TrackType.BOOLEAN && todayChecked) {
+                            context.toast("今日已打卡")
+                        } else {
+                            checkInDate = DateUtils.startOfToday()
+                            showCheckIn = true
+                        }
+                    }) {
+                        Text(
+                            if (currentPlan.trackType == TrackType.BOOLEAN && todayChecked) {
+                                "✓ 今日已打卡"
+                            } else {
+                                "＋ 今日打卡 / 补录"
+                            }
+                        )
+                    }
                 }
             }
 

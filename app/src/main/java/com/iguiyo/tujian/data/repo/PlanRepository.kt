@@ -1,6 +1,7 @@
 package com.iguiyo.tujian.data.repo
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.iguiyo.tujian.data.db.AppDatabase
 import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
@@ -70,6 +71,15 @@ class PlanRepository(
     }
 
     suspend fun addCheckIn(item: PlanCheckIn): Long = checkInDao.insert(item)
+
+    /** 布尔计划同一天只写入一次，事务内复查可避免连续点击产生重复记录 */
+    suspend fun addBooleanCheckInOnce(item: PlanCheckIn): Boolean = db.withTransaction {
+        if (checkInDao.getByPlanAndDate(item.planId, item.checkDate).isNotEmpty()) {
+            return@withTransaction false
+        }
+        checkInDao.insert(item)
+        true
+    }
 
     suspend fun updateCheckIn(item: PlanCheckIn) = checkInDao.update(item)
 

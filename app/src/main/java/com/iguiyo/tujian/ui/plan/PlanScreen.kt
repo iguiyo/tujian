@@ -58,6 +58,7 @@ import com.iguiyo.tujian.data.model.TrackType
 import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
+import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.PermissionUtils
 import kotlinx.coroutines.launch
@@ -81,6 +82,11 @@ fun PlanScreen(navController: NavHostController) {
     var showArchived by remember { mutableStateOf(false) }
 
     val today = DateUtils.startOfToday()
+    val todayCheckedPlans = remember(allCheckIns, today) {
+        allCheckIns.filter { DateUtils.startOfDay(it.checkDate) == today }
+            .map { it.planId }
+            .toSet()
+    }
     val sumsByPlan: Map<Long, Map<Long, Double>> = remember(allCheckIns) {
         allCheckIns.groupBy { it.planId }.mapValues { entry ->
             entry.value.groupBy { DateUtils.startOfDay(it.checkDate) }
@@ -114,19 +120,25 @@ fun PlanScreen(navController: NavHostController) {
                 PlanCard(
                     plan = plan,
                     todayValue = sums[today] ?: 0.0,
+                    checkedToday = plan.id in todayCheckedPlans,
                     streak = AppGraph.planRepository.computeStreak(plan, sums, today),
                     onClick = { navController.navigate(Routes.planDetail(plan.id)) },
                     onCheckIn = {
                         if (plan.trackType == TrackType.BOOLEAN) {
-                            scope.launch {
-                                AppGraph.planRepository.addCheckIn(
-                                    PlanCheckIn(
-                                        planId = plan.id,
-                                        checkDate = today,
-                                        value = 1.0,
-                                        note = "快速打卡"
+                            if (plan.id in todayCheckedPlans) {
+                                context.toast("今日已打卡")
+                            } else {
+                                scope.launch {
+                                    val added = AppGraph.planRepository.addBooleanCheckInOnce(
+                                        PlanCheckIn(
+                                            planId = plan.id,
+                                            checkDate = today,
+                                            value = 1.0,
+                                            note = "快速打卡"
+                                        )
                                     )
-                                )
+                                    context.toast(if (added) "今日打卡成功" else "今日已打卡")
+                                }
                             }
                         } else {
                             checkInTarget = plan
@@ -153,6 +165,7 @@ fun PlanScreen(navController: NavHostController) {
                     PlanCard(
                         plan = plan,
                         todayValue = sums[today] ?: 0.0,
+                        checkedToday = plan.id in todayCheckedPlans,
                         streak = AppGraph.planRepository.computeStreak(plan, sums, today),
                         onClick = { navController.navigate(Routes.planDetail(plan.id)) },
                         onCheckIn = {},
@@ -231,6 +244,7 @@ fun PlanScreen(navController: NavHostController) {
 private fun PlanCard(
     plan: PlanGoal,
     todayValue: Double,
+    checkedToday: Boolean,
     streak: Int,
     onClick: () -> Unit,
     onCheckIn: () -> Unit,
@@ -323,10 +337,16 @@ private fun PlanCard(
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = onCheckIn,
-                    enabled = !achieved,
+                    enabled = plan.trackType == TrackType.BOOLEAN || !achieved,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (achieved) "今日已达标" else "今日打卡")
+                    Text(
+                        when {
+                            plan.trackType == TrackType.BOOLEAN && checkedToday -> "✓ 今日已打卡"
+                            achieved -> "今日已达标"
+                            else -> "今日打卡"
+                        }
+                    )
                 }
             }
         }

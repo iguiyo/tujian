@@ -11,7 +11,8 @@ data class ModelCapabilities(
     val supportsVideo: Boolean,       // 视频理解
     val supportsAudioInput: Boolean,  // 音频理解
     val supportsLongContext: Boolean, // 大上下文 (> 128K)
-    val contextSizeHint: Int          // 建议 context 长度 (0 = 未知)
+    val contextSizeHint: Int,         // 建议 context 长度 (0 = 未知)
+    val supportsThinking: Boolean = false // Qwen3 / R1 等推理模型
 ) {
     /** 综合：附件按钮能不能显示 */
     val canAttachAnything: Boolean
@@ -36,8 +37,16 @@ data class ModelCapabilities(
                 supportsVideo = false,
                 supportsAudioInput = false,
                 supportsLongContext = paramB >= 7,
-                contextSizeHint = ctxGuess
+                contextSizeHint = ctxGuess,
+                supportsThinking = isThinkingModel(model)
             )
+        }
+
+        /** 按模型名称和文件名识别常见的可思考模型 */
+        fun isThinkingModel(model: LocalModelInfo?): Boolean {
+            if (model == null) return false
+            val identity = "${model.displayName} ${model.filePath}".lowercase()
+            return listOf("qwen3", "deepseek-r1", "r1-distill", "qwq").any { it in identity }
         }
 
         private fun parseParamBillions(s: String): Double {

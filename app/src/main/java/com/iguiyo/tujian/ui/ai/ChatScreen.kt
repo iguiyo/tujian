@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -114,6 +115,7 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     var streaming by remember { mutableStateOf(false) }
     var thinking by remember { mutableStateOf(false) }
+    var thinkingEnabled by remember { mutableStateOf(true) }
     var streamText by remember { mutableStateOf("") }
     var streamingStats by remember { mutableStateOf<GenStats?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -239,6 +241,7 @@ fun ChatScreen(
                         val imgs = IMG_PATTERN.findAll(m.content).map { it.groupValues[1] }.toList()
                         // 去掉图片、思考过程、耗时统计等内部标记，避免污染模型上下文
                         var cleanText = IMG_PATTERN.replace(m.content, "")
+                        cleanText = ThinkSplitter.split(cleanText).second
                         cleanText = THINK_PATTERN.replace(cleanText, "")
                         cleanText = STATS_PATTERN.replace(cleanText, "").trim()
                         val partsList = mutableListOf<MessagePart>()
@@ -253,7 +256,11 @@ fun ChatScreen(
                     } else t
                 }
                 val settings = AppGraph.settingsRepository.current()
-                val flow = AppGraph.runtimeModelManager.generate(localTurns, settings)
+                val flow = AppGraph.runtimeModelManager.generate(
+                    turns = localTurns,
+                    settings = settings,
+                    enableThinking = thinkingEnabled
+                )
                 flow.collect { delta ->
                     if (thinking) thinking = false
                     streamText += delta
@@ -276,7 +283,7 @@ fun ChatScreen(
                 )
                 // 存库时用标记包裹
                 val storedAnswer = buildString {
-                    if (think.isNotBlank()) append("[THINK:", think, "]")
+                    if (think.isNotBlank()) append("<think>", think, "</think>")
                     append(answer)
                     append("[STATS:", stats.formatForContent(), "]")
                 }
@@ -291,7 +298,7 @@ fun ChatScreen(
                     elapsedMs = finalElapsed
                 )
                 val storedAnswer = buildString {
-                    if (think.isNotBlank()) append("[THINK:", think, "]")
+                    if (think.isNotBlank()) append("<think>", think, "</think>")
                     append(answer)
                     append("[STATS:", stats.formatForContent(), "]")
                 }
@@ -396,6 +403,15 @@ fun ChatScreen(
                             }
                         }
                     }
+                    if (capabilities.supportsThinking) {
+                        FilterChip(
+                            selected = thinkingEnabled,
+                            onClick = { thinkingEnabled = !thinkingEnabled },
+                            enabled = !streaming,
+                            label = { Text(if (thinkingEnabled) "思考模式" else "直接回答") },
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -441,10 +457,6 @@ fun ChatScreen(
                             value = input,
                             onValueChange = { input = it },
                             modifier = Modifier.weight(1f),
-                            placeholder = {
-                                val hint = "本地离线对话（图片会降级为文本）"
-                                Text(hint)
-                            },
                             maxLines = 4,
                             enabled = !streaming
                         )
@@ -558,13 +570,15 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
     }
 
     // 先从 content 里剥离标记
-    val think = ThinkSplitter.split(content).first.ifBlank {
+    val splitContent = ThinkSplitter.split(content)
+    val think = splitContent.first.ifBlank {
         THINK_PATTERN.find(content)?.groupValues?.get(1)?.trim().orEmpty()
     }
     val stats = parseGenStats(content)
 
-    // 清除标记后的干净内容
-    var cleanContent = THINK_PATTERN.replace(content, "")
+    // 清除标记后的干净内容；原始 think 块只显示在折叠区，不在正文重复出现
+    var cleanContent = if (splitContent.first.isNotBlank()) splitContent.second else content
+    cleanContent = THINK_PATTERN.replace(cleanContent, "")
     cleanContent = STATS_PATTERN.replace(cleanContent, "").trim()
 
     // 解析图片
@@ -584,7 +598,10 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 // 思考过程折叠区（仅 assistant）
                 if (!isUser && think.isNotBlank()) {
-                    ThinkBlock(think = think, streaming = streaming && ThinkSplitter.hasThink(content))
+                    ThinkBlock(
+                        think = think,
+                        streaming = streaming && ThinkSplitter.hasThink(content) && splitContent.second.isBlank()
+                    )
                     Spacer(Modifier.height(6.dp))
                 }
 

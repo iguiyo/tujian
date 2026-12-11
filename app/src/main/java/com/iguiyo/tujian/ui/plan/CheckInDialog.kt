@@ -41,6 +41,7 @@ import com.iguiyo.tujian.data.db.entity.PlanGoal
 import com.iguiyo.tujian.data.model.TrackType
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.LocalImage
+import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
 import com.iguiyo.tujian.util.ImageUtils
@@ -78,6 +79,9 @@ fun CheckInDialog(
 
     LaunchedEffect(plan.id, date) { reload() }
 
+    val isToday = date == DateUtils.startOfToday()
+    val alreadyCheckedToday = isToday && plan.trackType == TrackType.BOOLEAN && existing.isNotEmpty()
+
     val imageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -100,7 +104,11 @@ fun CheckInDialog(
                     TextButton(onClick = { showDatePicker = true }) { Text("选择日期") }
                 }
                 if (existing.isNotEmpty()) {
-                    Text("当日已有记录", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        if (alreadyCheckedToday) "✓ 今日已打卡，无需重复打卡" else "当日已有记录",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (alreadyCheckedToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
                     existing.forEach { check ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -162,27 +170,40 @@ fun CheckInDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(
+                enabled = !alreadyCheckedToday,
+                onClick = {
                 val parsed = value.toDoubleOrNull() ?: 0.0
                 scope.launch {
-                    withContext(Dispatchers.IO) {
-                        AppGraph.planRepository.addCheckIn(
-                            PlanCheckIn(
-                                planId = plan.id,
-                                checkDate = date,
-                                value = if (plan.trackType == TrackType.BOOLEAN) 1.0 else parsed,
-                                note = note.trim(),
-                                imagePath = imagePath
-                            )
-                        )
+                    val checkIn = PlanCheckIn(
+                        planId = plan.id,
+                        checkDate = date,
+                        value = if (plan.trackType == TrackType.BOOLEAN) 1.0 else parsed,
+                        note = note.trim(),
+                        imagePath = imagePath
+                    )
+                    val added = withContext(Dispatchers.IO) {
+                        if (plan.trackType == TrackType.BOOLEAN && isToday) {
+                            AppGraph.planRepository.addBooleanCheckInOnce(checkIn)
+                        } else {
+                            AppGraph.planRepository.addCheckIn(checkIn)
+                            true
+                        }
                     }
+                    context.toast(
+                        when {
+                            !added || isToday -> "今日已打卡"
+                            else -> "补录成功"
+                        }
+                    )
                     value = if (plan.trackType == TrackType.BOOLEAN) "1" else value
                     note = ""
                     imagePath = null
                     reload()
                     onChanged()
                 }
-            }) { Text("保存打卡") }
+                }
+            ) { Text(if (alreadyCheckedToday) "今日已打卡" else "保存打卡") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("完成") } }
     )

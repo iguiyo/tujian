@@ -115,7 +115,8 @@ class LocalModelManager(
     fun generate(
         turns: List<ChatTurn>,
         settings: AppSettings,
-        systemPrompt: String = ""
+        systemPrompt: String = "",
+        enableThinking: Boolean = true
     ): Flow<String> = flow {
         Log.i(TAG, "generate: isLoaded=${engine.isLoaded} available=${engine.available} turns=${turns.size}")
         if (!engine.available) {
@@ -127,7 +128,11 @@ class LocalModelManager(
 
         val contextSize = settings.localContextSize.coerceIn(512, 2048)
         val maxTokens = settings.localMaxTokens.coerceIn(32, 256)
-        val prompt = buildPrompt(turns, systemPrompt, contextSize, maxTokens)
+        val supportsThinking = ModelCapabilities.isThinkingModel(loadedModel)
+        val keepThinking = supportsThinking && enableThinking
+        val prompt = buildPrompt(
+            turns, systemPrompt, contextSize, maxTokens, supportsThinking, enableThinking
+        )
         Log.i(TAG, "generate: prompt=${prompt.length}char ctx=$contextSize maxTokens=$maxTokens")
 
         val params = GenParams(
@@ -147,7 +152,7 @@ class LocalModelManager(
         }
 
         val raw = result.getOrDefault("")
-        val text = sanitizeOutput(raw)
+        val text = sanitizeOutput(raw, keepThinking)
         if (text.isBlank()) {
             Log.w(TAG, "generate: 清理后为空，raw=${raw.take(100)}")
             throw IllegalStateException("模型返回空内容，可能 prompt 过长或模型损坏")
@@ -174,10 +179,16 @@ class LocalModelManager(
         turns: List<ChatTurn>,
         systemPrompt: String,
         contextSize: Int,
-        maxTokens: Int
+        maxTokens: Int,
+        supportsThinking: Boolean,
+        enableThinking: Boolean
     ): String {
         val system = systemPrompt.ifBlank {
             "你是一个中文助手。必须使用简体中文回答，简洁、准确、友好。禁止输出韩文、日文或其他语言。回答要有条理。"
+        } + if (supportsThinking && !enableThinking) {
+            "\n请直接给出最终答案，不要输出思考过程。"
+        } else {
+            ""
         }
         // 预留 64 个 token 给 ChatML 结构，其余留给对话内容
         val tokenBudget = (contextSize - maxTokens - 64).coerceAtLeast(128)
@@ -205,55 +216,69 @@ class LocalModelManager(
                 .append("<|im_end|>\n")
         }
         sb.append("<|im_start|>assistant\n")
+        if (supportsThinking) {
+            // Qwen3 / R1：思考模式进入 think 块；直答模式用空 think 块关闭推理
+            sb.append(if (enableThinking) "<think>\n" else "<think>\n\n</think>\n")
+        }
         return sb.toString()
     }
 
     private val thinkMarker = Regex("""\[THINK:[\s\S]*?\]""")
     private val statsMarker = Regex("""\[STATS:[\s\S]*?\]""")
+    private val rawThinkMarker = Regex("""<think[^>]*>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
 
     /** 去掉持久化用的内部标记，避免模型模仿输出 */
     private fun cleanTurnText(content: String): String =
-        statsMarker.replace(thinkMarker.replace(content, ""), "").trim()
+        statsMarker.replace(thinkMarker.replace(rawThinkMarker.replace(content, ""), ""), "").trim()
 
     /**
-     * 清理模型输出中的 ChatML 残留、EOG、think 标签。
-     * 防止模型发散时把这些内部标签暴露给用户。
+     * 清理 ChatML/EOG 残留。思考模式下保留并规范化 think 块，直答模式则移除。
      */
-    private fun sanitizeOutput(raw: String): String {
+    private fun sanitizeOutput(raw: String, keepThinking: Boolean): String {
         var text = raw
 
-        // 1. EOG 截断
-        val eog1 = text.indexOf("<|im_end|>")
-        val eog2 = text.indexOf("<|endoftext|>")
-        val firstEog = listOf(eog1, eog2).filter { it >= 0 }.minOrNull()
-        if (firstEog != null) {
-            text = text.substring(0, firstEog)
-        }
+        val firstEog = listOf(text.indexOf("<|im_end|>"), text.indexOf("<|endoftext|>"))
+            .filter { it >= 0 }
+            .minOrNull()
+        if (firstEog != null) text = text.substring(0, firstEog)
 
-        // 2. 移除所有 ChatML 标签残留（模型有时会吐出 <|im_start|>user 之类的）
         text = text.replace(Regex("<\\|im_start\\|>[a-z]+\\s*"), "")
         text = text.replace(Regex("<\\|im_end\\|>"), "")
 
-        // 3. 移除 <think>...</think> 块（模型推理过程）
-        text = text.replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
-        // 也可能只有开头或结尾
-        text = text.replace(Regex("<think>.*", RegexOption.DOT_MATCHES_ALL), "")
-        text = text.replace(Regex(".*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+        // 完整或未闭合的 think 块都先提取，避免被通用标签清理误删
+        val thoughts = mutableListOf<String>()
+        val thinkPattern = Regex(
+            "<think(?:ing)?[^>]*>([\\s\\S]*?)(?:</think>|</thinking>|$)",
+            RegexOption.IGNORE_CASE
+        )
+        text = thinkPattern.replace(text) { match ->
+            thoughts += match.groupValues[1].trim()
+            ""
+        }
+        // assistant 预填了 <think> 时，原始输出只有“思考内容 + </think> + 答案”
+        val closeOnly = Regex("^([\\s\\S]*?)(?:</think>|</thinking>)", RegexOption.IGNORE_CASE)
+        closeOnly.find(text)?.let { match ->
+            thoughts += match.groupValues[1].trim()
+            text = text.removeRange(match.range)
+        }
+        text = text.replace(Regex("</?(?:think|thinking)>", RegexOption.IGNORE_CASE), "")
 
-        // 4. 移除裸露的 <> 标签（如 <hci>, <jendmed:, <j> 等发散标签）
+        // 移除其他发散标签
         text = text.replace(Regex("<[^<>]{1,30}>"), "")
         text = text.replace(Regex("</[^<>]{1,30}>"), "")
-
-        // 5. 清理
         text = text.trim()
 
-        // 6. 中文比例仅用于诊断日志
-        val chineseRatio = text.filter { it.code in 0x4e00..0x9fff }.length.toFloat() /
-            (text.length.coerceAtLeast(1))
+        val chineseRatio = text.count { it.code in 0x4e00..0x9fff }.toFloat() /
+            text.length.coerceAtLeast(1)
         if (text.length > 20 && chineseRatio < 0.1f) {
             Log.w(TAG, "sanitizeOutput: 中文比例过低 ($chineseRatio)，请检查模型与提示词")
         }
 
-        return text
+        val thought = thoughts.filter { it.isNotBlank() }.joinToString("\n\n").trim()
+        return if (keepThinking && thought.isNotBlank()) {
+            "<think>\n$thought\n</think>\n$text"
+        } else {
+            text
+        }
     }
 }
