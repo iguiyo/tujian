@@ -62,13 +62,13 @@ fun SettingsScreen(navController: NavHostController) {
         ) {
             // ===== 数据管理 =====
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
+                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
                     Column {
                         Text(
                             "数据管理",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         SettingsRow(
                             icon = "💾",
@@ -88,13 +88,13 @@ fun SettingsScreen(navController: NavHostController) {
 
             // ===== 存储 =====
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
+                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
                     Column {
                         Text(
                             "存储",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         SettingsRow(
                             icon = "🧹",
@@ -103,10 +103,10 @@ fun SettingsScreen(navController: NavHostController) {
                             onClick = { navController.navigate(Routes.STORAGE_CLEAN) }
                         )
                         SettingsRow(
-                            icon = "🗑️",
+                            icon = "📁",
                             title = "导出文件管理",
                             subtitle = "Word/PDF 导出位置",
-                            onClick = { navController.navigate(Routes.STORAGE_CLEAN) }
+                            onClick = { navController.navigate(Routes.EXPORT_FILES) }
                         )
                     }
                 }
@@ -114,13 +114,13 @@ fun SettingsScreen(navController: NavHostController) {
 
             // ===== AI 设置 =====
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
+                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
                     Column {
                         Text(
                             "AI 设置",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         SettingsRow(
                             icon = "🤖",
@@ -140,13 +140,13 @@ fun SettingsScreen(navController: NavHostController) {
 
             // ===== 外观 =====
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
+                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
                     Column {
                         Text(
                             "外观",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         SettingsRow(
                             icon = "🎨",
@@ -160,7 +160,7 @@ fun SettingsScreen(navController: NavHostController) {
 
             // ===== 关于 =====
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
+                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
                     Column {
                         SettingsRow(
                             icon = "ℹ️",

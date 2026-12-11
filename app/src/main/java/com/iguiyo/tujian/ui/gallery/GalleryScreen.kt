@@ -3,6 +3,7 @@ package com.iguiyo.tujian.ui.gallery
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,7 @@ import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.Category
 import com.iguiyo.tujian.ui.Routes
+import com.iguiyo.tujian.ui.navigateToTab
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.LocalImage
@@ -106,6 +108,8 @@ fun GalleryScreen(navController: NavHostController) {
                     Card(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.clickable {
                             navController.navigate(Routes.galleryDetail(category.id))
                         }
@@ -129,13 +133,24 @@ fun GalleryScreen(navController: NavHostController) {
                                 Text(
                                     category.name,
                                     color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
                             Box(Modifier.align(Alignment.TopEnd)) {
-                                IconButton(onClick = { menuOpen = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White)
+                                IconButton(
+                                    onClick = { menuOpen = true },
+                                    modifier = Modifier
+                                        .padding(4.dp)
+                                        .size(32.dp)
+                                        .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(50))
+                                ) {
+                                    Icon(
+                                        Icons.Filled.MoreVert,
+                                        contentDescription = "更多",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     DropdownMenuItem(
@@ -153,7 +168,7 @@ fun GalleryScreen(navController: NavHostController) {
                                         text = { Text("在 self 查看收集统计") },
                                         onClick = {
                                             menuOpen = false
-                                            navController.navigate(Routes.SELF)
+                                            navController.navigateToTab(Routes.SELF)
                                         }
                                     )
                                     DropdownMenuItem(

@@ -48,6 +48,7 @@ object Routes {
     const val AI_SETTINGS = "settings/ai-settings"
     const val MEDIA_SETTINGS = "settings/media-settings"
     const val STORAGE_CLEAN = "settings/storage"
+    const val EXPORT_FILES = "settings/exports"
     const val BACKUP = "settings/backup"
     const val ABOUT = "settings/about"
 }

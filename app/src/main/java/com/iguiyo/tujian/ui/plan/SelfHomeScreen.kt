@@ -3,6 +3,7 @@ package com.iguiyo.tujian.ui.plan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -107,9 +108,9 @@ fun SelfHomeScreen(navController: NavHostController) {
             TopAppBar(
                 title = {
                     Column {
-                        Text(greeting(), style = MaterialTheme.typography.titleMedium)
+                        Text(greeting(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                         Text(
-                            DateUtils.format(today),
+                            DateUtils.format(today) + " " + DateUtils.weekdayName(today),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -125,21 +126,32 @@ fun SelfHomeScreen(navController: NavHostController) {
         ) {
             item {
                 Column {
-                    Text("self 模块", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "self 模块",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(Modifier.height(8.dp))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MODULES.forEach { m ->
-                            val modulePlans = activePlans.filter { it.selfModule == m.key }
-                            ModuleCard(
-                                m = m,
-                                planCount = modulePlans.size,
-                                doneCount = modulePlans.count { achieved(it) },
-                                onClick = { openModule(m.key) }
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MODULES.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowItems.forEach { m ->
+                                    val modulePlans = activePlans.filter { it.selfModule == m.key }
+                                    Box(Modifier.weight(1f)) {
+                                        ModuleCard(
+                                            m = m,
+                                            planCount = modulePlans.size,
+                                            doneCount = modulePlans.count { achieved(it) },
+                                            onClick = { openModule(m.key) }
+                                        )
+                                    }
+                                }
+                                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -298,7 +310,12 @@ private fun TodayRecordsSection(galleryToday: Int) {
 
 @Composable
 private fun CategoryProgressRow(item: CategoryProgress, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -339,7 +356,8 @@ private fun ModuleCard(m: SelfModule, planCount: Int, doneCount: Int, onClick: (
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(100.dp),
-        colors = CardDefaults.cardColors(containerColor = m.color.copy(alpha = 0.15f))
+        colors = CardDefaults.cardColors(containerColor = m.color.copy(alpha = 0.15f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             Modifier.fillMaxSize().padding(12.dp),
@@ -366,12 +384,13 @@ private fun ModuleCard(m: SelfModule, planCount: Int, doneCount: Int, onClick: (
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+    androidx.compose.material3.Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.size(12.dp))
             content()
         }
@@ -398,7 +417,12 @@ private fun ModuleGroupHeader(m: SelfModule, done: Int, total: Int, onClick: () 
 private fun PlanQuickRow(plan: PlanGoal, value: Double, onCheck: () -> Unit, onClick: () -> Unit) {
     val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
     val done = value >= target
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically

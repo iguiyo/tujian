@@ -75,12 +75,16 @@ import com.iguiyo.tujian.data.db.entity.TemplateField
 import com.iguiyo.tujian.data.model.FieldType
 import com.iguiyo.tujian.data.repo.DailyStat
 import com.iguiyo.tujian.ui.Routes
+import com.iguiyo.tujian.ui.navigateToTab
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.ColorTag
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.LocalImage
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.AppCard
+import com.iguiyo.tujian.ui.components.AppStatRow
+import com.iguiyo.tujian.ui.components.PillChip
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
@@ -135,7 +139,7 @@ fun CategoryDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { navController.navigate(Routes.SELF) }) {
+                    IconButton(onClick = { navController.navigateToTab(Routes.SELF) }) {
                         Icon(Icons.Filled.Person, contentDescription = "在 self 查看收集统计")
                     }
                     IconButton(onClick = { navController.navigate(Routes.galleryFields(categoryId)) }) {
@@ -363,6 +367,10 @@ private fun RecordCard(
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth().clickable { onEdit(record) }
     ) {
         Column(Modifier.padding(12.dp)) {
@@ -562,10 +570,10 @@ private fun StatPanel(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(7, 30, 90).forEach { days ->
-                    FilterChip(
+                    PillChip(
+                        text = "近 $days 天",
                         selected = rangeDays == days,
-                        onClick = { onRangeChange(days) },
-                        label = { Text("近 $days 天") }
+                        onClick = { onRangeChange(days) }
                     )
                 }
             }
@@ -576,15 +584,16 @@ private fun StatPanel(
             }
         }
         item {
-            SectionCard(title = "汇总") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    StatItem("总计", totalText)
-                    StatItem("日均", dailyText)
-                    StatItem("记录数", records.size.toString())
-                }
+            AppCard {
+                Text("汇总", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                AppStatRow(
+                    listOf(
+                        "总计" to totalText,
+                        "日均" to dailyText,
+                        "记录数" to records.size.toString()
+                    )
+                )
             }
         }
         item { Spacer(Modifier.height(60.dp)) }

@@ -1,0 +1,2337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图鉴 · 交互原型</title>
+<style>
+  :root{
+    --accent:#2F5D50;
+    --accent-2:#C9A227;
+    --bg:#FAF8F3;
+    --card:#FFFFFF;
+    --variant:#EDEAE1;
+    --text:#1F2420;
+    --muted:#7C837B;
+    --line:#E4DFD3;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text);background:radial-gradient(1100px 620px at 50% -12%,#3b423c,#131513 62%);
+    display:flex;align-items:center;justify-content:center;padding:24px;
+  }
+  .phone{
+    width:390px;height:844px;background:var(--bg);border-radius:46px;position:relative;overflow:hidden;
+    display:flex;flex-direction:column;
+    box-shadow:0 42px 90px rgba(0,0,0,.55),0 0 0 10px #1b1d1b,0 0 0 12px #2b2f2b;
+    transition:background .25s;
+  }
+  .statusbar{height:46px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:13px;font-weight:600;z-index:5}
+  .island{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:112px;height:26px;background:#111;border-radius:16px;z-index:6}
+  .bat{width:22px;height:11px;border:1.5px solid currentColor;border-radius:3px;position:relative;opacity:.85}
+  .bat::after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:5px;background:currentColor;border-radius:0 1px 1px 0}
+  .bat i{position:absolute;inset:1.5px;width:70%;background:currentColor;border-radius:1px;display:block}
+
+  main{flex:1;position:relative;overflow:hidden}
+  .view{position:absolute;inset:0;display:none;flex-direction:column}
+  .view.active{display:flex}
+
+  .topbar{flex:none;display:flex;align-items:center;gap:6px;padding:10px 18px 8px;min-height:56px}
+  .topbar h1{font-size:22px;font-weight:800;margin:0;letter-spacing:.3px}
+  .topbar .title-col{flex:1;min-width:0}
+  .topbar .title-col h1{font-size:18px;display:flex;align-items:center;gap:8px}
+  .topbar .sysline{font-size:10.5px;color:var(--muted);margin:2px 0 0}
+  .topbar .spacer{flex:1}
+  .icon-btn{width:38px;height:38px;border:none;background:transparent;border-radius:50%;font-size:20px;cursor:pointer;color:var(--text);display:flex;align-items:center;justify-content:center}
+  .icon-btn:active{background:rgba(0,0,0,.06)}
+  .topbar .actions{display:flex;gap:2px;margin-left:auto}
+
+  .scroll{flex:1;overflow-y:auto;padding:0 14px 96px;scrollbar-width:none}
+  .scroll::-webkit-scrollbar{display:none}
+
+  .card{background:var(--card);border-radius:18px;border:1px solid var(--line);padding:14px}
+  .section-card{background:var(--variant);border-radius:20px;padding:14px;margin-bottom:12px}
+  .section-card>h3{margin:0 0 10px;font-size:15px;font-weight:700}
+  .section-label{font-size:13px;font-weight:700;color:var(--muted);margin:8px 4px 8px;letter-spacing:.4px}
+
+  /* 图鉴 */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:4px}
+  .cat-card{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:3/4;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.08);transition:transform .12s}
+  .cat-card:active{transform:scale(.98)}
+  .cat-card .cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:52px}
+  .cat-card .shade{position:absolute;inset:0;background:linear-gradient(transparent 45%,rgba(0,0,0,.7))}
+  .cat-card .cname{position:absolute;left:12px;bottom:10px;color:#fff;font-weight:700;font-size:16px;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+  .cat-card .more{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.28);color:#fff;border:none;width:30px;height:30px;border-radius:50%;font-size:16px;cursor:pointer;line-height:1}
+  .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:70%;color:var(--muted);font-size:14px;text-align:center;line-height:1.8}
+  .empty .big{font-size:40px;margin-bottom:10px}
+
+  .fab-ext{
+    position:absolute;right:16px;bottom:80px;border:none;background:var(--accent);color:#fff;
+    border-radius:18px;padding:14px 18px;font-size:14px;font-weight:700;cursor:pointer;
+    display:flex;align-items:center;gap:6px;box-shadow:0 10px 24px rgba(47,93,80,.4);z-index:12;
+  }
+  .fab-ext:active{transform:scale(.96)}
+
+  /* 详情 */
+  .tabs{flex:none;display:flex;border-bottom:1px solid var(--line);padding:0 12px}
+  .tabs button{flex:1;border:none;background:transparent;padding:12px 0;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:2.5px solid transparent}
+  .tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+  .day-head{font-size:12.5px;font-weight:700;color:var(--muted);margin:10px 4px 6px}
+  .rec-card{display:flex;gap:12px;align-items:flex-start;margin-bottom:8px}
+  .rec-card .rt{flex:1;min-width:0}
+  .rec-card .rt .t{font-size:14px;font-weight:700}
+  .rec-card .rt .m{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .rec-card .del{border:none;background:transparent;color:#B3261E;font-size:16px;cursor:pointer;padding:4px}
+  .qtag{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:10px;background:rgba(47,93,80,.12);color:var(--accent);margin-top:6px}
+
+  .range{display:flex;gap:8px;margin-bottom:12px}
+  .range button{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:7px 16px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
+  .range button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .chart-wrap{position:relative;margin-top:6px}
+  .chart{display:block;width:100%}
+  .chart .hit{fill:transparent;cursor:pointer}
+  .chart .dot{fill:var(--accent);stroke:var(--card);stroke-width:1.5}
+  .chart .sel{fill:var(--accent-2);stroke:var(--card);stroke-width:2}
+  .chart-caption{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px;padding:0 4px}
+  .chart-tip{
+    position:absolute;z-index:20;pointer-events:none;opacity:0;transform:translate(-50%,-100%);
+    background:#20241f;color:#fff;border-radius:12px;padding:9px 12px;font-size:12px;white-space:pre-line;
+    line-height:1.5;box-shadow:0 10px 24px rgba(0,0,0,.28);transition:opacity .12s;min-width:110px;max-width:220px;
+  }
+  .chart-tip.show{opacity:1}
+  .chart-tip b{color:var(--accent-2)}
+  .stat-row{display:flex;justify-content:space-around;margin-top:6px}
+  .stat-item{text-align:center}
+  .stat-item b{display:block;font-size:20px;font-weight:800}
+  .stat-item span{font-size:11px;color:var(--muted)}
+
+  /* self */
+  .mod-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .mod-card{border-radius:16px;padding:12px;height:100px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;transition:transform .12s}
+  .mod-card:active{transform:scale(.98)}
+  .mod-card .top{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:800}
+  .mod-card .top .em{font-size:20px}
+  .mod-card .desc{font-size:10.5px;color:var(--muted);line-height:1.4}
+  .mod-card .goal{font-size:10.5px;font-weight:700;margin-top:3px}
+  .plan-head{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:8px}
+  .plan-head b{color:var(--accent)}
+  .plan-group{margin-bottom:10px}
+  .plan-group .gh{display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;cursor:pointer}
+  .plan-group .gh .cnt{color:var(--muted);font-weight:600}
+  .plan-row{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 11px;margin-bottom:6px;cursor:pointer}
+  .plan-row .em{font-size:16px}
+  .plan-row .pn{flex:1;min-width:0}
+  .plan-row .pn b{font-size:13px;font-weight:600}
+  .plan-row .pn span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+  .plan-row .pn span.done{color:var(--accent)}
+  .plan-row .add{width:30px;height:30px;border:none;border-radius:50%;background:rgba(47,93,80,.1);color:var(--accent);font-size:20px;cursor:pointer;line-height:1}
+  .plan-row .ok{color:var(--accent);font-size:18px}
+  .collect-head{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:8px}
+  .collect-head .unlock{color:var(--accent);font-weight:700}
+  .collect-head .total{color:var(--muted)}
+  .bar{height:6px;border-radius:6px;background:rgba(0,0,0,.08);overflow:hidden;margin-bottom:10px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+  .crow{display:flex;align-items:center;gap:8px;padding:8px 2px;cursor:pointer}
+  .crow .em{font-size:16px}
+  .crow .cn{flex:1;min-width:0}
+  .crow .cn b{font-size:13px;font-weight:600;display:block;max-width:150px}
+  .crow .cn span{font-size:10.5px;color:var(--muted)}
+  .crow .lv{font-size:10.5px;color:var(--muted);margin-left:6px}
+  .crow .ar{color:var(--muted);font-size:14px}
+  .today-line{font-size:12.5px;line-height:2}
+
+  /* AI */
+  .session{display:flex;align-items:center;gap:10px;margin-bottom:10px;cursor:pointer}
+  .session .st{flex:1;min-width:0}
+  .session .st .t{font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+  .session .st .m{font-size:11px;color:var(--muted);margin-top:3px}
+  .badge-local{font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:9px;background:rgba(47,93,80,.12);color:var(--accent);border:1px solid rgba(47,93,80,.25)}
+  .chat{flex:1;overflow-y:auto;padding:8px 14px 96px;scrollbar-width:none}
+  .chat::-webkit-scrollbar{display:none}
+  .msg{max-width:84%;margin-bottom:12px;font-size:13.5px;line-height:1.6}
+  .msg.user{margin-left:auto;background:var(--accent);color:#fff;padding:10px 14px;border-radius:16px 16px 4px 16px}
+  .msg.bot{background:var(--card);border:1px solid var(--line);padding:12px 14px;border-radius:16px 16px 16px 4px}
+  .think{border-left:2px solid var(--accent-2);background:rgba(201,162,39,.1);border-radius:8px;margin-bottom:8px;padding:2px 10px}
+  .think summary{font-size:11.5px;color:#9a7b18;font-weight:700;cursor:pointer;padding:6px 0;outline:none}
+  .think p{margin:0 0 8px;font-size:11.5px;color:#8a7a45;line-height:1.55}
+  .chat-input{position:absolute;left:0;right:0;bottom:0;padding:8px 12px 14px;background:var(--bg)}
+  .think-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--card);border-radius:20px;padding:6px 12px;font-size:11.5px;font-weight:700;color:var(--accent);cursor:pointer;margin-bottom:8px}
+  .think-chip.off{color:var(--muted)}
+  .input-row{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:5px 6px 5px 10px}
+  .input-row input{flex:1;border:none;outline:none;background:transparent;font-size:14px;color:var(--text)}
+  .send{width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:15px;flex:none}
+  .send:active{transform:scale(.94)}
+
+  /* 设置 */
+  .set-group{background:var(--variant);border-radius:18px;margin-bottom:12px;overflow:hidden}
+  .set-group .gh{font-size:12.5px;font-weight:700;color:var(--muted);padding:10px 16px 4px}
+  .set-row{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer}
+  .set-row:active{background:rgba(0,0,0,.04)}
+  .set-row .ic{font-size:20px;width:24px;text-align:center}
+  .set-row .tx{flex:1}
+  .set-row .tx b{font-size:14px;font-weight:600;display:block}
+  .set-row .tx span{font-size:11.5px;color:var(--muted)}
+  .set-row .ar{color:var(--muted);font-size:14px}
+  .switch{width:42px;height:24px;border-radius:20px;background:#cfcabd;position:relative;flex:none;transition:background .2s}
+  .switch.on{background:var(--accent)}
+  .switch i{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
+  .switch.on i{left:20px}
+  .theme-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+  .theme-row .dots{display:flex;gap:4px}
+  .theme-row .dots span{width:18px;height:18px;border-radius:50%;border:1px solid rgba(0,0,0,.08)}
+  .theme-row .tl{flex:1;font-size:14px;font-weight:600}
+  .theme-row .ck{color:var(--accent);font-weight:800}
+
+  /* tabbar */
+  .tabbar{height:64px;flex:none;display:flex;align-items:center;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding-bottom:6px;z-index:10}
+  .tab{border:none;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;color:var(--muted);padding:6px 10px;border-radius:12px}
+  .tab svg{width:23px;height:23px}
+  .tab span{font-size:10.5px;font-weight:600}
+  .tab.on{color:var(--accent)}
+
+  /* sheet / dialog */
+  .mask{position:absolute;inset:0;background:rgba(20,22,20,.45);display:none;align-items:flex-end;z-index:50}
+  .mask.show{display:flex}
+  .sheet{width:100%;background:var(--card);border-radius:24px 24px 0 0;padding:18px 18px 26px;animation:up .22s ease}
+  @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+  .sheet h3{margin:0 0 12px;font-size:16px}
+  .sheet .act{border:none;background:transparent;width:100%;text-align:left;padding:13px 8px;font-size:14.5px;font-weight:600;color:var(--text);border-radius:10px;cursor:pointer}
+  .sheet .act:active{background:rgba(0,0,0,.05)}
+  .sheet .act.danger{color:#B3261E}
+  .sheet input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;outline:none;margin-bottom:12px;background:var(--bg);color:var(--text)}
+  .sheet .actions{display:flex;gap:10px}
+  .sheet .actions button{flex:1;border:none;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer}
+  .btn-ghost{background:var(--variant);color:var(--text)}
+  .btn-main{background:var(--accent);color:#fff}
+
+  .toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%) translateY(10px);background:#20241f;color:#fff;font-size:12.5px;padding:10px 18px;border-radius:20px;opacity:0;pointer-events:none;transition:.25s;z-index:60;white-space:nowrap;max-width:90%;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  .proto-badge{position:absolute;top:54px;right:14px;font-size:10px;font-weight:700;color:#9a8f6a;background:rgba(201,162,39,.18);padding:3px 8px;border-radius:10px;z-index:7;letter-spacing:.5px}
+
+  /* 二级页通用 */
+  .page-hint{font-size:11px;color:var(--muted);margin:2px 0 10px;line-height:1.6}
+  .mini-title{font-size:13px;font-weight:800;margin:14px 4px 8px;display:flex;justify-content:space-between;align-items:center}
+  .mini-title button{border:none;background:transparent;color:var(--accent);font-size:12px;font-weight:700;cursor:pointer;padding:2px 0}
+
+  .fld{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+  .fld .fl{font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px}
+  .fld input,.fld textarea{width:100%;border:none;outline:none;background:transparent;font-size:14.5px;color:var(--text);font-family:inherit;resize:none}
+  .fld .unit{font-size:11px;color:var(--muted);margin-left:6px}
+  .fld-row{display:flex;align-items:center;gap:8px}
+  .fld-row input{flex:1}
+  .pick{border:1px solid var(--line);background:var(--variant);border-radius:12px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--text);cursor:pointer;white-space:nowrap}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:7px 14px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
+  .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  .stat-grid{display:flex;gap:9px;margin-bottom:12px}
+  .stat-box{flex:1;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:11px 8px;text-align:center}
+  .stat-box b{display:block;font-size:17px;font-weight:800;line-height:1.3}
+  .stat-box span{font-size:10.5px;color:var(--muted)}
+
+  .cal-strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+  .cal-strip::-webkit-scrollbar{display:none}
+  .cal-strip button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:7px 10px;font-size:11.5px;color:var(--muted);cursor:pointer;line-height:1.3;text-align:center;min-width:46px}
+  .cal-strip button b{display:block;font-size:13px;color:var(--text)}
+  .cal-strip button.on{background:var(--accent);border-color:var(--accent);color:rgba(255,255,255,.85)}
+  .cal-strip button.on b{color:#fff}
+
+  .li{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:8px;cursor:pointer}
+  .li .em{font-size:18px}
+  .li .lt{flex:1;min-width:0}
+  .li .lt b{font-size:13.5px;font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .li .lt span{font-size:11px;color:var(--muted);display:block;margin-top:2px}
+  .li .del{border:none;background:transparent;color:#B3261E;font-size:15px;cursor:pointer;padding:4px}
+  .li .tag{font-size:10px;font-weight:700;padding:2px 8px;border-radius:9px;background:rgba(47,93,80,.12);color:var(--accent);white-space:nowrap}
+  .li .num{font-size:13px;font-weight:800;color:var(--accent);white-space:nowrap}
+
+  .seg{display:flex;gap:6px;background:var(--variant);border-radius:14px;padding:4px;margin-bottom:12px}
+  .seg button{flex:1;border:none;background:transparent;border-radius:11px;padding:9px 0;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer}
+  .seg button.on{background:var(--card);color:var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.06)}
+
+  .slider-row{margin-bottom:16px}
+  .slider-row .sh{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;margin-bottom:6px}
+  .slider-row .sh b{color:var(--accent)}
+  .slider-row input[type=range]{width:100%;accent-color:var(--accent)}
+  .check-row{display:flex;align-items:center;gap:10px;padding:11px 2px;font-size:13.5px;cursor:pointer}
+  .cbox{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;flex:none}
+  .cbox.on{background:var(--accent);border-color:var(--accent)}
+  .kv-row{display:flex;justify-content:space-between;font-size:12.5px;padding:9px 2px;border-bottom:1px solid var(--line)}
+  .kv-row:last-child{border-bottom:none}
+  .kv-row span{color:var(--muted)}
+  .empty-sm{text-align:center;color:var(--muted);font-size:12.5px;padding:26px 0;line-height:1.8}
+
+  @media (max-width:480px){
+    body{padding:0}
+    .phone{width:100vw;height:100vh;border-radius:0;box-shadow:none}
+  }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="island"></div>
+  <div class="statusbar"><span>9:41</span><span style="display:flex;gap:6px;align-items:center"><span>5G</span><span class="bat"><i></i></span></span></div>
+  <div class="proto-badge">原型演示</div>
+
+  <main>
+    <!-- 图鉴 -->
+    <section class="view active" id="view-gallery">
+      <header class="topbar"><h1>图鉴</h1></header>
+      <div class="scroll">
+        <div class="grid" id="catGrid"></div>
+        <div class="empty" id="catEmpty" style="display:none"><div class="big">📖</div>还没有栏目<br>点击右下角「新建栏目」开始记录</div>
+      </div>
+      <button class="fab-ext" id="btnNewCat">＋ 新建栏目</button>
+    </section>
+
+    <!-- 图鉴详情 -->
+    <section class="view" id="view-galleryDetail">
+      <header class="topbar">
+        <button class="icon-btn" id="detailBack">‹</button>
+        <h1 id="detailName">栏目</h1>
+        <div class="actions">
+          <button class="icon-btn" id="detailSelf" title="在 self 查看收集统计">👤</button>
+          <button class="icon-btn" id="detailFields" title="字段配置">⚙️</button>
+          <button class="icon-btn" id="detailMore" title="更多">⋮</button>
+        </div>
+      </header>
+      <div class="tabs">
+        <button class="on" data-dtab="records">记录</button>
+        <button data-dtab="stats">统计</button>
+      </div>
+      <div class="scroll" id="detailRecords"></div>
+      <div class="scroll" id="detailStats" style="display:none"></div>
+      <button class="fab-ext" id="fabRecord">＋ 记一笔</button>
+    </section>
+
+    <!-- self -->
+    <section class="view" id="view-self">
+      <header class="topbar">
+        <div class="title-col">
+          <h1 id="greeting">下午好</h1>
+          <p class="sysline" id="todayLabel">12月11日 星期四</p>
+        </div>
+      </header>
+      <div class="scroll">
+        <div class="section-label">self 模块</div>
+        <div class="mod-grid" id="moduleGrid"></div>
+
+        <div class="section-card">
+          <h3>📋 今日计划 · 全模块</h3>
+          <div class="plan-head">
+            <span>今日已完成 <b id="planDone">0/4</b></span>
+            <span style="color:var(--muted)">点 + 快速打卡</span>
+          </div>
+          <div id="planGroups"></div>
+        </div>
+
+        <div class="section-card" id="collectCard"></div>
+        <div class="section-card" id="todayCard"></div>
+      </div>
+    </section>
+
+    <!-- AI 会话列表 -->
+    <section class="view" id="view-ai">
+      <header class="topbar"><h1>AI</h1><div class="spacer"></div><button class="icon-btn" id="aiModels" title="本地模型">☰</button></header>
+      <div class="scroll"><div id="sessionList"></div></div>
+      <button class="fab-ext" id="btnNewChat">＋ 新建对话</button>
+    </section>
+
+    <!-- AI 对话 -->
+    <section class="view" id="view-chat">
+      <header class="topbar">
+        <button class="icon-btn" id="chatBack">‹</button>
+        <div class="title-col">
+          <h1>本地对话 <span class="badge-local">本地</span></h1>
+          <p class="sysline">💾 3.2GB/8GB · 🌡️ 42°C · 本地·8核</p>
+        </div>
+      </header>
+      <div class="chat" id="chatBox"></div>
+      <div class="chat-input">
+        <button class="think-chip" id="thinkChip">☑ 思考模式</button>
+        <div class="input-row">
+          <button class="icon-btn" style="width:34px;height:34px" id="btnAttach">＋</button>
+          <input id="chatInput" placeholder="" autocomplete="off">
+          <button class="send" id="btnSend">➤</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="view" id="view-settings">
+      <header class="topbar"><h1>设置</h1></header>
+      <div class="scroll" id="settingsBody"></div>
+    </section>
+
+    <!-- 主题 -->
+    <section class="view" id="view-theme">
+      <header class="topbar">
+        <button class="icon-btn" id="themeBack">‹</button>
+        <h1>主题设置</h1>
+      </header>
+      <div class="scroll">
+        <div class="card" style="display:flex;align-items:center;margin-bottom:12px">
+          <div style="flex:1">
+            <b style="font-size:14px">动态取色</b>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">仅「跟随系统」在 Android 12+ 生效</div>
+          </div>
+          <div class="switch" id="dynSwitch"><i></i></div>
+        </div>
+        <div id="themeList"></div>
+      </div>
+    </section>
+
+    <!-- 通用二级页（物流：模块页/记账页/字段配置/模型管理/设置子页） -->
+    <section class="view" id="view-page">
+      <header class="topbar" id="pageTop"></header>
+      <div class="scroll" id="pageBody"></div>
+      <button class="fab-ext" id="pageFab" style="display:none"></button>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button class="tab on" data-tab="gallery">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+      <span>图鉴</span>
+    </button>
+    <button class="tab" data-tab="self">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+      <span>self</span>
+    </button>
+    <button class="tab" data-tab="ai">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.2L20 11l-5.8 1.8L12 19l-2.2-6.2L4 11l5.8-1.8z"/></svg>
+      <span>AI</span>
+    </button>
+    <button class="tab" data-tab="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <!-- 底部菜单 -->
+  <div class="mask" id="actionMask"><div class="sheet" id="actionSheet"></div></div>
+  <!-- 通用表单弹层 -->
+  <div class="mask" id="formMask">
+    <div class="sheet">
+      <h3 id="formTitle">新建</h3>
+      <div id="formBody"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn-ghost" id="formCancel">取消</button>
+        <button class="btn-main" id="formSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- 数据（结构与真实 App 一致） ---------- */
+  // 字段类型：text 文本 / number 数值 / image 图片 / audio 音频 / video 视频 / quality 品质标签
+  const FIELD_TYPES = [
+    { k:"text", label:"文本" }, { k:"number", label:"数值" }, { k:"quality", label:"品质标签" },
+    { k:"image", label:"图片" }, { k:"audio", label:"音频" }, { k:"video", label:"视频" }
+  ];
+
+  let uid = 1000;
+  const nid = () => ++uid;
+
+  const categories = [
+    { id:"movie", name:"观影", emoji:"🎬", cover:"linear-gradient(135deg,#B3261E,#5c1410)",
+      fields:[
+        { id:"m1", name:"片名", type:"text" },
+        { id:"m2", name:"评分", type:"number", unit:"分" },
+        { id:"m3", name:"品质", type:"quality", options:["神作","经典","一般","避雷"] }
+      ],
+      records:[
+        { id:nid(), date:"2026-12-11", time:"20:14", note:"IMAX 二刷", values:{ m1:"星际穿越", m2:"9.4", m3:["神作"] } },
+        { id:nid(), date:"2026-12-09", time:"21:03", note:"", values:{ m1:"沙丘 2", m2:"8.6", m3:["经典"] } },
+        { id:nid(), date:"2026-12-05", time:"19:40", note:"", values:{ m1:"奥本海默", m2:"9.0", m3:["神作"] } }
+      ]},
+    { id:"book", name:"读书", emoji:"📚", cover:"linear-gradient(135deg,#1F6FEB,#123a7a)",
+      fields:[
+        { id:"b1", name:"书名", type:"text" },
+        { id:"b2", name:"页数", type:"number", unit:"页" },
+        { id:"b3", name:"品质", type:"quality", options:["神作","经典","一般"] }
+      ],
+      records:[
+        { id:nid(), date:"2026-12-11", time:"07:30", note:"", values:{ b1:"三体", b2:"302", b3:["神作"] } },
+        { id:nid(), date:"2026-12-06", time:"22:10", note:"", values:{ b1:"人类简史", b2:"440", b3:["经典"] } }
+      ]},
+    { id:"tv", name:"追剧", emoji:"📺", cover:"linear-gradient(135deg,#7B3FA0,#3d1f52)",
+      fields:[
+        { id:"t1", name:"剧名", type:"text" },
+        { id:"t2", name:"集数", type:"number", unit:"集" },
+        { id:"t3", name:"品质", type:"quality", options:["神作","好看","弃了"] }
+      ],
+      records:[
+        { id:nid(), date:"2026-12-10", time:"22:00", note:"", values:{ t1:"漫长的季节", t2:"12", t3:["神作"] } },
+        { id:nid(), date:"2026-12-04", time:"21:20", note:"", values:{ t1:"重启人生", t2:"10", t3:["好看"] } }
+      ]},
+    { id:"game", name:"游戏", emoji:"🎮", cover:"linear-gradient(135deg,#2E8B57,#153f27)",
+      fields:[
+        { id:"g1", name:"游戏名", type:"text" },
+        { id:"g2", name:"时长", type:"number", unit:"分钟" },
+        { id:"g3", name:"品质", type:"quality", options:["神作","耐玩","吃灰"] }
+      ],
+      records:[
+        { id:nid(), date:"2026-12-08", time:"23:12", note:"", values:{ g1:"塞尔达传说", g2:"45", g3:["神作"] } }
+      ]}
+  ];
+
+  const modules = [
+    { key:"plan",    emoji:"📋", name:"今日计划", desc:"每日任务追踪",  color:"#2F5D50" },
+    { key:"fitness", emoji:"🏃", name:"健身打卡", desc:"跑步/力量/拉伸", color:"#E53935" },
+    { key:"diet",    emoji:"🍚", name:"饮食计划", desc:"早/午/晚/加餐",  color:"#FB8C00" },
+    { key:"dev",     emoji:"💻", name:"开发工作", desc:"项目 + 任务",    color:"#1E88E5" },
+    { key:"media",   emoji:"🎬", name:"自媒体",   desc:"选题/发布/收益", color:"#8E24AA" },
+    { key:"consult", emoji:"🤝", name:"咨询工作", desc:"客户/收入",      color:"#00897B" },
+    { key:"game",    emoji:"🎮", name:"游戏娱乐", desc:"游戏/时长/记录", color:"#6D4C41" },
+    { key:"gallery", emoji:"🏠", name:"图鉴总览", desc:"分类媒体记录",   color:"#3949AB" }
+  ];
+
+  const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); };
+
+  const plans = [
+    { id:"eat",  module:"diet",    icon:"🍚", name:"吃饭",     target:3, unit:"次",  value:0 },
+    { id:"run",  module:"fitness", icon:"🏃", name:"跑步",     target:1, unit:"次",  value:0 },
+    { id:"wake", module:"plan",    icon:"⏰", name:"早起",     target:1, unit:"次",  value:0 },
+    { id:"code", module:"dev",     icon:"💻", name:"提交代码", target:1, unit:"次",  value:0 }
+  ];
+
+  // self 各模块数据
+  const selfData = {
+    fitness:[
+      { id:nid(), date:"2026-12-11", type:"力量", part:"胸", action:"卧推", sets:4, reps:10, weight:60, mins:40, km:0, note:"" },
+      { id:nid(), date:"2026-12-09", type:"跑步", part:"有氧", action:"慢跑", sets:1, reps:1, weight:0, mins:32, km:4.6, note:"配速 7'00" }
+    ],
+    diet:[
+      { id:nid(), date:"2026-12-11", meal:"早餐", food:"鸡蛋", amount:"2 个", note:"" },
+      { id:nid(), date:"2026-12-11", meal:"午餐", food:"米饭", amount:"1 碗", note:"" },
+      { id:nid(), date:"2026-12-11", meal:"晚餐", food:"牛奶", amount:"250ml", note:"" },
+      { id:nid(), date:"2026-12-10", meal:"午餐", food:"牛肉面", amount:"1 份", note:"" }
+    ],
+    commonFoods:[ { id:nid(), emoji:"🥚", name:"鸡蛋" }, { id:nid(), emoji:"🥛", name:"牛奶" }, { id:nid(), emoji:"🍚", name:"米饭" } ],
+    dev:[
+      { id:nid(), name:"图鉴 App", desc:"个人数据记录 + 本地 AI", status:"进行中",
+        tasks:[ { id:nid(), text:"统计页折线图点击热区", done:true, priority:"高" },
+                { id:nid(), text:"字段配置支持拖拽排序", done:false, priority:"中" } ],
+        progress:[ { id:nid(), date:"12-11", text:"快速打卡改为每次 +1" } ] }
+    ],
+    media:{ inspiration:[ { id:nid(), title:"为什么我卸载了所有云笔记", type:"视频", note:"对比本地存储" } ],
+            videos:[ { id:nid(), title:"图鉴 App 演示", play:12800, like:420, fav:180, comment:63 } ],
+            income:[ { id:nid(), name:"B 站创作激励", amount:326.5 } ] },
+    consult:{ clients:[ { id:nid(), name:"张先生", contact:"微信", status:"进行中" } ],
+              projects:[ { id:nid(), name:"小程序改版", client:"张先生", status:"进行中" } ],
+              income:[ { id:nid(), name:"小程序改版一期", amount:8000, received:true } ] },
+    games:[
+      { id:nid(), emoji:"🎮", name:"塞尔达传说",
+        logs:[ { id:nid(), date:"2026-12-11", mins:45, note:"打完水之神殿" }, { id:nid(), date:"2026-12-09", mins:70, note:"" } ] }
+    ]
+  };
+
+  const sessions = [
+    { id:1, title:"本地对话", model:"Qwen3 1.7B", time:"12-11 14:02" },
+    { id:2, title:"图鉴收藏分析", model:"Qwen3 1.7B", time:"12-10 21:30" }
+  ];
+
+  // 本地模型（对应「本地模型管理」）
+  const models = [
+    { id:"qwen3", name:"Qwen3 1.7B", file:"qwen3-1.7b-q4_k_m.gguf", size:"1.1 GB", loaded:true,  note:"日常对话，速度最快" },
+    { id:"qwen25", name:"Qwen2.5 3B", file:"qwen2.5-3b-q4_k_m.gguf", size:"1.9 GB", loaded:false, note:"中文更强，建议 6GB 以上内存" },
+    { id:"llama", name:"Llama 3.2 3B", file:"llama-3.2-3b-q4.gguf", size:"2.0 GB", loaded:false, note:"英文对话更自然" },
+    { id:"deepseek", name:"DeepSeek-R1 1.5B", file:"deepseek-r1-1.5b-q4.gguf", size:"1.1 GB", loaded:false, note:"支持思考模式" }
+  ];
+
+  const themeList = [
+    { id:"system", label:"跟随系统", dark:false, a:"#2F5D50", b:"#C9A227", bg:"#FAF8F3", card:"#FFFFFF", variant:"#EDEAE1", text:"#1F2420", line:"#E4DFD3", dots:["#2F5D50","#C9A227","#FAF8F3","#EDEAE1"] },
+    { id:"light",  label:"浅色",     dark:false, a:"#2F5D50", b:"#C9A227", bg:"#FAF8F3", card:"#FFFFFF", variant:"#EDEAE1", text:"#1F2420", line:"#E4DFD3", dots:["#2F5D50","#C9A227","#FAF8F3","#EDEAE1"] },
+    { id:"dark",   label:"暗黑",     dark:true,  a:"#8FD3B8", b:"#C9A227", bg:"#0E1210", card:"#161C19", variant:"#222B26", text:"#E8EFEA", line:"#2c3630", dots:["#8FD3B8","#C9A227","#0E1210","#222B26"] },
+    { id:"book",   label:"图书系",   dark:false, a:"#8C5B2F", b:"#B07D42", bg:"#F7EFDF", card:"#FBF4E6", variant:"#EFE3CB", text:"#3D2E1F", line:"#e0d0b2", dots:["#8C5B2F","#B07D42","#F7EFDF","#EFE3CB"] },
+    { id:"minimal",label:"抽屉极简系", dark:false, a:"#2B2B2B", b:"#6B6B6B", bg:"#F5F5F5", card:"#FFFFFF", variant:"#E8E8E8", text:"#191919", line:"#dedede", dots:["#2B2B2B","#6B6B6B","#F5F5F5","#E8E8E8"] },
+    { id:"glass",  label:"玻璃拟态", dark:true,  a:"#9AD8FF", b:"#B9A8FF", bg:"#0B1622", card:"#16222F", variant:"#22303F", text:"#E6F1FA", line:"#2b3b4b", dots:["#9AD8FF","#B9A8FF","#0B1622","#22303F"] },
+    { id:"ios",    label:"仿苹果扁平化", dark:false, a:"#007AFF", b:"#34C759", bg:"#F2F2F7", card:"#FFFFFF", variant:"#E5E5EA", text:"#1C1C1E", line:"#dcdce1", dots:["#007AFF","#34C759","#F2F2F7","#E5E5EA"] }
+  ];
+
+  const state = {
+    currentView:"gallery",
+    categoryId:null,
+    detailTab:"records",
+    rangeDays:7,
+    thinkingEnabled:true,
+    themeId:"system",
+    pageKey:null,
+    pageArg:null,
+    seg:{ dev:"全部", media:"选题灵感", consult:"客户", diet:null },
+    draft:null,
+    settings:{ cropRatio:"3:4", muteVideo:true, dynamicColor:false,
+      ctx:2048, maxTok:256, temp:0.5, topP:0.85, topK:40, penalty:1.1 },
+    backups:[ { id:1, name:"tujian-backup-1211.zip", size:"2.4 MB", time:"12-11 09:12" } ],
+    messages:[
+      { role:"bot", think:"用户在使用本地模型。图鉴内置 llama.cpp，模型已加载，可以完全离线对话。回答时说明离线与隐私即可。",
+        text:"图鉴内置 llama.cpp 推理引擎。你只要在「本地模型管理」里下载或导入一个 GGUF 模型，之后即使开飞行模式也能正常对话，数据不会离开本机。" }
+    ]
+  };
+
+
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+
+  /* ---------- 通用 ---------- */
+  let toastTimer = null;
+  function toast(msg){
+    const t = $("#toast");
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 1500);
+  }
+
+  function todayLabel(){
+    const d = new Date();
+    const w = "日一二三四五六"[d.getDay()];
+    return (d.getMonth()+1) + "月" + d.getDate() + "日 星期" + w;
+  }
+  function greeting(){
+    const h = new Date().getHours();
+    if (h < 6) return "凌晨好";
+    if (h < 12) return "早上好";
+    if (h < 14) return "中午好";
+    if (h < 18) return "下午好";
+    return "晚上好";
+  }
+  function datesBack(n){
+    const arr = []; const now = new Date();
+    for (let i = n - 1; i >= 0; i--){
+      const d = new Date(now.getTime() - i * 86400000);
+      arr.push((d.getMonth()+1) + "/" + d.getDate());
+    }
+    return arr;
+  }
+  function levelOf(count){
+    if (count <= 0) return { emoji:"🔒", label:"未解锁" };
+    if (count >= 20) return { emoji:"🌳", label:"丰富" };
+    if (count >= 5) return { emoji:"🌿", label:"成长" };
+    return { emoji:"🌱", label:"起步" };
+  }
+
+  function setTheme(id){
+    const t = themeList.find(x => x.id === id) || themeList[0];
+    state.themeId = id;
+    const root = document.documentElement.style;
+    root.setProperty("--accent", t.a);
+    root.setProperty("--accent-2", t.b);
+    root.setProperty("--bg", t.bg);
+    root.setProperty("--card", t.card);
+    root.setProperty("--variant", t.variant);
+    root.setProperty("--text", t.text);
+    root.setProperty("--line", t.line);
+    root.setProperty("--muted", t.dark ? "#9aa8a0" : "#7C837B");
+  }
+
+  /* ---------- 导航 ---------- */
+  const rootViews = ["gallery","self","ai","settings"];
+  function go(view){
+    state.currentView = view;
+    $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
+    const isRoot = rootViews.indexOf(view) >= 0;
+    $("#tabbar").style.display = isRoot ? "flex" : "none";
+    $$(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === (isRoot ? view : "gallery")));
+    if (view === "self") renderSelf();
+    if (view === "ai") renderSessions();
+    if (view === "settings") renderSettings();
+    if (view === "theme") renderThemes();
+  }
+
+  /* ---------- 折线图 ---------- */
+  function renderChart(container, values, labels, details){
+    const w = Math.max(container.clientWidth || 330, 240);
+    const h = 150, padX = 16, padTop = 18, padBottom = 18;
+    const max = Math.max.apply(null, values.concat([1]));
+    const step = (w - padX * 2) / Math.max(values.length - 1, 1);
+    const pts = values.map((v, i) => ({
+      x: padX + i * step,
+      y: padTop + (h - padTop - padBottom) * (1 - v / max),
+      v, i
+    }));
+    const line = pts.map((p, i) => (i ? "L" : "M") + p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" ");
+    const base = h - padBottom;
+    const area = line + " L" + pts[pts.length-1].x.toFixed(1) + "," + base + " L" + pts[0].x.toFixed(1) + "," + base + " Z";
+    const gid = "g" + Math.floor(Math.random() * 1e6);
+
+    let dots = "";
+    pts.forEach(p => {
+      dots += `<circle class="hit" data-i="${p.i}" cx="${p.x}" cy="${p.y}" r="15"></circle>`;
+      dots += `<circle class="dot" data-dot="${p.i}" cx="${p.x}" cy="${p.y}" r="${values.length > 12 ? 2.6 : 3.4}"></circle>`;
+    });
+
+    container.innerHTML =
+      `<svg class="chart" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+        <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" style="stop-color:var(--accent);stop-opacity:.24"></stop>
+          <stop offset="1" style="stop-color:var(--accent);stop-opacity:0"></stop>
+        </linearGradient></defs>
+        <path d="${area}" fill="url(#${gid})"></path>
+        <path d="${line}" style="fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round"></path>
+        ${dots}
+      </svg>
+      <div class="chart-tip" id="tip-${gid}"></div>`;
+
+    const tip = container.querySelector("#tip-" + gid);
+    container.querySelectorAll(".hit").forEach(hit => {
+      hit.addEventListener("click", e => {
+        e.stopPropagation();
+        const i = Number(hit.dataset.i);
+        container.querySelectorAll(".dot").forEach(d => d.classList.remove("sel"));
+        const dot = container.querySelector('[data-dot="' + i + '"]');
+        if (dot) dot.classList.add("sel");
+        tip.innerHTML = "<b>" + labels[i] + "</b>\n" + details[i];
+        tip.style.left = pts[i].x + "px";
+        tip.style.top = (pts[i].y - 12) + "px";
+        tip.classList.add("show");
+      });
+    });
+    container.addEventListener("click", () => {
+      tip.classList.remove("show");
+      container.querySelectorAll(".dot").forEach(d => d.classList.remove("sel"));
+    });
+  }
+
+  /* ---------- 图鉴列表 ---------- */
+  function renderGallery(){
+    const grid = $("#catGrid");
+    const empty = $("#catEmpty");
+    if (categories.length === 0){ grid.innerHTML = ""; empty.style.display = "flex"; return; }
+    empty.style.display = "none";
+    grid.innerHTML = categories.map(c =>
+      `<div class="cat-card" data-cat="${c.id}">
+        <div class="cover" style="background:${c.cover}">${c.emoji}</div>
+        <div class="shade"></div>
+        <div class="cname">${c.name}</div>
+        <button class="more" data-more="${c.id}">⋮</button>
+      </div>`
+    ).join("");
+    $$(".cat-card").forEach(el => {
+      el.addEventListener("click", e => {
+        if (e.target.dataset.more) return;
+        openDetail(el.dataset.cat);
+      });
+    });
+    $$(".more").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        openCatMenu(btn.dataset.more);
+      });
+    });
+  }
+
+  function openCatMenu(id){
+    const c = categories.find(x => x.id === id);
+    if (!c) return;
+    showActions(c.name, [
+      { label:"编辑栏目", fn:() => showForm("编辑栏目", [
+          { key:"name", label:"栏目名称", type:"text", value:c.name },
+          { key:"emoji", label:"封面图标", type:"text", value:c.emoji }
+        ], out => {
+          if (!out.name){ toast("请填写栏目名称"); return; }
+          c.name = out.name; c.emoji = out.emoji || c.emoji;
+          renderGallery();
+          if (state.categoryId === c.id) $("#detailName").textContent = c.name;
+          toast("已保存");
+        }) },
+      { label:"字段配置", fn:() => { state.categoryId = c.id; openPage("fields"); } },
+      { label:"在 self 查看收集统计", fn:() => go("self") },
+      { label:"上移", fn:() => moveCat(id, -1) },
+      { label:"下移", fn:() => moveCat(id, 1) },
+      { label:"删除", danger:true, fn:() => { const i = categories.indexOf(c); categories.splice(i,1); renderGallery(); toast("已删除栏目"); } }
+    ]);
+  }
+  function moveCat(id, dir){
+    const i = categories.findIndex(x => x.id === id);
+    const j = i + dir;
+    if (j < 0 || j >= categories.length) return;
+    const tmp = categories[i]; categories[i] = categories[j]; categories[j] = tmp;
+    renderGallery();
+  }
+
+  /* ---------- 图鉴详情 ---------- */
+  function openDetail(id){
+    const c = categories.find(x => x.id === id);
+    if (!c) return;
+    state.categoryId = id;
+    state.detailTab = "records";
+    $("#detailName").textContent = c.name;
+    renderDetailRecords(c);
+    renderDetailStats(c);
+    setDetailTab("records");
+    go("galleryDetail");
+  }
+
+  function setDetailTab(tab){
+    state.detailTab = tab;
+    $$(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.dtab === tab));
+    $("#detailRecords").style.display = tab === "records" ? "block" : "none";
+    $("#detailStats").style.display = tab === "stats" ? "block" : "none";
+    $("#fabRecord").style.display = tab === "records" ? "flex" : "none";
+  }
+
+  function fieldById(c, id){ return c.fields.find(f => f.id === id); }
+  function recordTitle(c, r){
+    const t = c.fields.find(f => f.type === "text");
+    const v = t ? r.values[t.id] : "";
+    return (v && String(v).trim()) || (r.note || "").trim() || "未命名记录";
+  }
+  function recordMeta(c, r){
+    const parts = [];
+    c.fields.forEach(f => {
+      const v = r.values[f.id];
+      if (f.type === "number" && v !== undefined && v !== "") parts.push(f.name + "：" + v + (f.unit || ""));
+      if ((f.type === "image" || f.type === "audio" || f.type === "video") && v && v.length)
+        parts.push(f.name + "：" + v.length + " 个");
+    });
+    parts.push(r.time);
+    return parts.join(" · ");
+  }
+  function recordQuality(c, r){
+    const qf = c.fields.find(f => f.type === "quality");
+    const q = qf ? r.values[qf.id] : null;
+    return (q && q.length) ? q[0] : "";
+  }
+
+  function renderDetailRecords(c){
+    if (c.records.length === 0){
+      $("#detailRecords").innerHTML = `<div class="empty" style="height:60%"><div class="big">📝</div>还没有记录<br>点击右下角「记一笔」开始</div>`;
+      return;
+    }
+    const groups = {};
+    c.records.slice().sort((a,b) => a.date < b.date ? 1 : -1).forEach(r => {
+      (groups[r.date] = groups[r.date] || []).push(r);
+    });
+    let html = "";
+    Object.keys(groups).forEach(date => {
+      html += `<div class="day-head">${mdLabel(date)}</div>`;
+      groups[date].forEach(r => {
+        const q = recordQuality(c, r);
+        html += `<div class="card rec-card" data-rec="${r.id}">
+          <div class="rt">
+            <div class="t">${esc(recordTitle(c, r))}</div>
+            <div class="m">${esc(recordMeta(c, r))}</div>
+            ${q ? `<span class="qtag">${esc(q)}</span>` : ""}
+          </div>
+          <button class="del" data-delrec="${r.id}">🗑</button>
+        </div>`;
+      });
+    });
+    $("#detailRecords").innerHTML = html;
+    $$("#detailRecords .rec-card").forEach(el => {
+      el.addEventListener("click", e => {
+        if (e.target.dataset.delrec) return;
+        openRecordForm(el.dataset.rec);
+      });
+    });
+    $$("#detailRecords .del").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const rid = Number(btn.dataset.delrec);
+        c.records = c.records.filter(r => r.id !== rid);
+        renderDetailRecords(c); renderDetailStats(c); renderGallery();
+        toast("已删除记录");
+      });
+    });
+  }
+
+  function renderDetailStats(c){
+    const labels = datesBack(state.rangeDays);
+    const numeric = c.fields.find(f => f.type === "number");
+    const values = labels.map(day => {
+      const iso = isoOfMD(day);
+      const dayRecs = c.records.filter(r => r.date === iso);
+      if (numeric) return dayRecs.reduce((s, r) => s + (Number(r.values[numeric.id]) || 0), 0);
+      return dayRecs.length;
+    });
+    const details = labels.map((day, i) => {
+      const iso = isoOfMD(day);
+      const dayRecs = c.records.filter(r => r.date === iso);
+      if (dayRecs.length === 0) return "当日无记录";
+      const head = numeric ? numeric.name + "合计：" + values[i] + (numeric.unit || "") : "记录数：" + dayRecs.length;
+      return head + "\n" + dayRecs.map(r => "· " + recordTitle(c, r)).slice(0, 3).join("\n");
+    });
+    const total = values.reduce((a,b) => a+b, 0);
+    const totalText = numeric ? String(total) : String(c.records.length);
+    const daily = (total / state.rangeDays).toFixed(1);
+
+    $("#detailStats").innerHTML =
+      `<div class="range">
+        <button data-r="7">7 天</button>
+        <button data-r="30">30 天</button>
+        <button data-r="90">90 天</button>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:2px">${numeric ? numeric.name + "趋势" : "趋势 · 每日记录数"}</div>
+        <div class="chart-wrap" id="detailChart"></div>
+        <div class="chart-caption"><span>${labels[0]}</span><span>${labels[labels.length-1]}</span></div>
+      </div>
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;margin-bottom:10px">汇总</div>
+        <div class="stat-row">
+          <div class="stat-item"><b>${totalText}</b><span>总计</span></div>
+          <div class="stat-item"><b>${daily}</b><span>日均</span></div>
+          <div class="stat-item"><b>${c.records.length}</b><span>记录数</span></div>
+        </div>
+      </div>`;
+
+    $$("#detailStats .range button").forEach(b => {
+      b.classList.toggle("on", Number(b.dataset.r) === state.rangeDays);
+      b.addEventListener("click", () => {
+        state.rangeDays = Number(b.dataset.r);
+        renderDetailStats(c);
+      });
+    });
+
+    requestAnimationFrame(() => {
+      const wrap = $("#detailChart");
+      if (wrap) renderChart(wrap, values, labels, details);
+    });
+  }
+
+
+  /* ---------- self ---------- */
+  function planDoneCount(){ return plans.filter(p => p.value >= p.target).length; }
+
+  function renderSelf(){
+    $("#greeting").textContent = greeting();
+    $("#todayLabel").textContent = todayLabel();
+
+    $("#moduleGrid").innerHTML = modules.map(m => {
+      const group = plans.filter(p => p.module === m.key);
+      const done = group.filter(p => p.value >= p.target).length;
+      const goal = group.length ? `今日 ${done}/${group.length} 个目标` : "";
+      return `<div class="mod-card" data-mod="${m.key}" style="background:${hexA(m.color,.14)}">
+        <div class="top"><span class="em">${m.emoji}</span><span style="color:${m.color}">${m.name}</span></div>
+        <div><div class="desc">${m.desc}</div>${goal ? `<div class="goal" style="color:${m.color}">${goal}</div>` : ""}</div>
+      </div>`;
+    }).join("");
+    $$("#moduleGrid .mod-card").forEach(el => {
+      el.addEventListener("click", () => {
+        const key = el.dataset.mod;
+        if (key === "gallery"){ go("gallery"); return; }
+        openPage("mod-" + key);
+      });
+    });
+
+    $("#planDone").textContent = planDoneCount() + "/" + plans.length;
+    let groupsHtml = "";
+    modules.forEach(m => {
+      const group = plans.filter(p => p.module === m.key);
+      if (group.length === 0) return;
+      const done = group.filter(p => p.value >= p.target).length;
+      groupsHtml += `<div class="plan-group">
+        <div class="gh"><span style="color:${m.color}">${m.emoji} ${m.name}</span><span class="cnt">${done}/${group.length}</span></div>`;
+      group.forEach(p => {
+        const isDone = p.value >= p.target;
+        groupsHtml += `<div class="plan-row" data-plan="${p.id}">
+          <span class="em">${p.icon}</span>
+          <div class="pn"><b>${p.name}</b>
+            <span class="${isDone ? "done" : ""}">${isDone ? "✓ 今日已打卡 " : "今日 "}${fmt(p.value)}/${fmt(p.target)}${p.unit}</span>
+          </div>
+          ${isDone ? `<span class="ok">✓</span>` : `<button class="add" data-add="${p.id}">＋</button>`}
+        </div>`;
+      });
+      groupsHtml += `</div>`;
+    });
+    $("#planGroups").innerHTML = groupsHtml;
+    $$("#planGroups .add").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const p = plans.find(x => x.id === btn.dataset.add);
+        if (!p) return;
+        if (p.value >= p.target){ toast("今日已打卡"); return; }
+        p.value += 1;
+        renderSelf();
+        if (p.value >= p.target) toast("今日已打卡 ✓");
+      });
+    });
+    $$("#planGroups .plan-row").forEach(row => {
+      row.addEventListener("click", () => openPage("planDetail", row.dataset.plan));
+    });
+
+    // 图鉴收集
+    const totalRecords = categories.reduce((s,c) => s + c.records.length, 0);
+    const unlocked = categories.filter(c => c.records.length > 0).length;
+    $("#collectCard").innerHTML =
+      `<h3>🏠 图鉴收集</h3>
+       <div class="collect-head"><span class="unlock">已解锁 ${unlocked}/${categories.length} 个栏目</span><span class="total">共 ${totalRecords} 条 · 今日 +3</span></div>
+       <div class="bar"><i style="width:${categories.length ? unlocked/categories.length*100 : 0}%"></i></div>
+       ${categories.map(c => {
+          const lv = levelOf(c.records.length);
+          return `<div class="crow" data-gcat="${c.id}">
+            <span class="em">${lv.emoji}</span>
+            <div class="cn"><b>${lv.emoji === "🔒" ? "🔒" : ""}${c.name}</b>
+              <span>${c.records.length} 条记录${c.records.length ? " · " + c.records.length + " 天" : ""}</span>
+            </div>
+            <span class="lv">${lv.label}</span><span class="ar">›</span>
+          </div>`;
+        }).join("")}`;
+    $$("#collectCard .crow").forEach(el => {
+      el.addEventListener("click", () => openDetail(el.dataset.gcat));
+    });
+
+    // 今日记录
+    const t = todayISO();
+    const fitToday = selfData.fitness.filter(x => x.date === t);
+    const dietToday = selfData.diet.filter(x => x.date === t);
+    const devActive = selfData.dev.filter(x => x.status === "进行中").length;
+    const galToday = categories.reduce((s, c) => s + c.records.filter(r => r.date === t).length, 0);
+    $("#todayCard").innerHTML =
+      `<h3>📊 今日记录</h3>
+       <div class="today-line">
+         🏃 健身：${fitToday.length} 条 · ${fitToday.reduce((s,x) => s + x.mins, 0)} 分钟<br>
+         🍚 饮食：${dietToday.length} 条记录<br>
+         💻 开发：进行中项目 ${devActive} 个<br>
+         🏠 图鉴：今日新增 ${galToday} 条记录
+       </div>`;
+  }
+
+  function fmt(v){ return v % 1 === 0 ? String(v) : v.toFixed(1); }
+  function hexA(hex, a){
+    const n = parseInt(hex.slice(1), 16);
+    return "rgba(" + ((n>>16)&255) + "," + ((n>>8)&255) + "," + (n&255) + "," + a + ")";
+  }
+
+  /* ---------- 通用工具 ---------- */
+  function mdLabel(iso){ const p = iso.split("-"); return Number(p[1]) + "/" + Number(p[2]); }
+  function isoOfMD(md){ const p = md.split("/"); return new Date().getFullYear() + "-" + pad(Number(p[0])) + "-" + pad(Number(p[1])); }
+  function nowHM(){ const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function dateLabel(iso){
+    const d = new Date(iso + "T00:00:00");
+    return (d.getMonth()+1) + "月" + d.getDate() + "日 星期" + "日一二三四五六"[d.getDay()];
+  }
+  function last14(){
+    const arr = [];
+    for (let i = 13; i >= 0; i--){
+      const d = new Date(Date.now() - i * 86400000);
+      arr.push(d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()));
+    }
+    return arr;
+  }
+
+  /* ---------- 二级页路由 ---------- */
+  const PAGES = {};
+  function openPage(key, arg){
+    state.pageKey = key;
+    state.pageArg = arg === undefined ? null : arg;
+    if (key === "record") state.draft = makeDraft(arg);
+    go("page");
+    renderPage();
+  }
+  function rerender(){ if (state.currentView === "page") renderPage(); }
+
+  function renderPage(){
+    const def = PAGES[state.pageKey];
+    if (!def) return;
+    const p = def(state.pageArg);
+    $("#pageTop").innerHTML =
+      `<button class="icon-btn" id="pageBack">‹</button>
+       <h1 style="font-size:17px">${p.title}</h1>
+       <div class="actions">${p.action ? `<button class="icon-btn" id="pageAction">${p.action}</button>` : ""}</div>`;
+    $("#pageBody").innerHTML = p.html;
+    const fab = $("#pageFab");
+    if (p.fab){ fab.style.display = "flex"; fab.textContent = p.fab; fab.onclick = () => p.onFab && p.onFab(); }
+    else { fab.style.display = "none"; fab.onclick = null; }
+    $("#pageBack").addEventListener("click", () => p.onBack ? p.onBack() : go(p.back || "self"));
+    if (p.action) $("#pageAction").addEventListener("click", () => p.onAction && p.onAction());
+    if (p.bind) p.bind();
+  }
+
+  /* ---------- 通用表单弹层 ---------- */
+  let formSubmit = null;
+  let formOnSave = null;
+  function showForm(title, fields, onSave){
+    $("#formTitle").textContent = title;
+    $("#formBody").innerHTML = fields.map(f => {
+      if (f.type === "chips")
+        return `<div class="fld"><div class="fl">${esc(f.label)}</div>
+          <div class="chips" data-fk="${f.key}">${f.options.map(o =>
+            `<button class="chip ${o === f.value ? "on" : ""}" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>`;
+      if (f.type === "textarea")
+        return `<div class="fld"><div class="fl">${esc(f.label)}</div>
+          <textarea rows="3" data-fk="${f.key}" placeholder="${esc(f.ph || "")}">${esc(f.value || "")}</textarea></div>`;
+      const t = f.type === "number" ? "text" : (f.type === "date" ? "date" : "text");
+      const im = f.type === "number" ? ` inputmode="decimal"` : "";
+      return `<div class="fld"><div class="fl">${esc(f.label)}${f.unit ? `<span class="unit">（${esc(f.unit)}）</span>` : ""}</div>
+        <input type="${t}"${im} data-fk="${f.key}" placeholder="${esc(f.ph || "")}" value="${esc(f.value == null ? "" : f.value)}"></div>`;
+    }).join("");
+    $$("#formBody .chips").forEach(box => {
+      box.addEventListener("click", e => {
+        const btn = e.target.closest(".chip");
+        if (!btn) return;
+        $$(".chip", box).forEach(x => x.classList.remove("on"));
+        btn.classList.add("on");
+      });
+    });
+    formSubmit = () => {
+      const out = {};
+      fields.forEach(f => {
+        if (f.type === "chips"){
+          const on = $(`#formBody .chips[data-fk="${f.key}"] .chip.on`);
+          out[f.key] = on ? on.dataset.v : (f.options[0] || "");
+        } else {
+          const el = $(`#formBody [data-fk="${f.key}"]`);
+          out[f.key] = el ? el.value.trim() : "";
+        }
+      });
+      return out;
+    };
+    formOnSave = onSave;
+    $("#formMask").classList.add("show");
+    setTimeout(() => { const i = $("#formBody input"); if (i) i.focus(); }, 120);
+  }
+  function closeForm(){ $("#formMask").classList.remove("show"); formSubmit = null; formOnSave = null; }
+
+  /* ---------- 记一笔 / 编辑记录 ---------- */
+  function makeDraft(recordId){
+    const c = categories.find(x => x.id === state.categoryId);
+    if (recordId){
+      const r = c.records.find(x => x.id === Number(recordId));
+      return { id:r.id, date:r.date, note:r.note || "", values:JSON.parse(JSON.stringify(r.values)) };
+    }
+    return { id:0, date:todayISO(), note:"", values:{} };
+  }
+
+  function fieldControl(f, v){
+    if (f.type === "text")
+      return `<input data-f="${f.id}" placeholder="请输入${f.name}" value="${esc(v || "")}">`;
+    if (f.type === "number")
+      return `<input data-f="${f.id}" inputmode="decimal" placeholder="请输入数值${f.unit ? "（" + f.unit + "）" : ""}" value="${esc(v == null ? "" : v)}">`;
+    if (f.type === "quality"){
+      const opts = f.options && f.options.length ? f.options : ["未配置标签选项"];
+      const cur = Array.isArray(v) ? v : [];
+      return `<div class="chips" data-q="${f.id}">${opts.map(o =>
+        `<button class="chip ${cur.indexOf(o) >= 0 ? "on" : ""}" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`;
+    }
+    const arr = Array.isArray(v) ? v : [];
+    const label = f.type === "image" ? "添加图片" : (f.type === "audio" ? "选择音频文件" : "选择视频文件");
+    const em = f.type === "image" ? "🖼" : (f.type === "audio" ? "🎵" : "🎬");
+    return `<div class="chips" data-media="${f.id}">
+        ${arr.map((m, i) => `<button class="chip on" data-rm="${i}">${em} ${esc(m)} ✕</button>`).join("")}
+        <button class="chip" data-add="${f.id}">＋ ${label}</button>
+      </div>`;
+  }
+
+  PAGES["record"] = function(){
+    const c = categories.find(x => x.id === state.categoryId);
+    const d = state.draft;
+    let html = `<div class="fld"><div class="fl">日期</div>
+        <div class="fld-row"><div style="flex:1;font-size:14.5px">${dateLabel(d.date)}</div>
+        <button class="pick" id="pickDate">选择日期</button></div>
+        <div class="page-hint" style="margin:8px 0 0">支持回溯补录任意历史日期</div>
+      </div>`;
+    if (c.fields.length === 0)
+      html += `<div class="fld" style="color:var(--muted);font-size:13px">该栏目还没有字段，请先到「字段配置」添加。</div>`;
+    c.fields.forEach(f => {
+      html += `<div class="fld"><div class="fl">${esc(f.name)}${f.unit ? `（${esc(f.unit)}）` : ""}</div>${fieldControl(f, d.values[f.id])}</div>`;
+    });
+    html += `<div class="fld"><div class="fl">备注</div><textarea rows="3" id="recNote" placeholder="补充说明（可选）">${esc(d.note)}</textarea></div>`;
+    html += `<div class="page-hint">保存后按日期归到「记录」列表，并在「统计」里计入趋势。</div>`;
+
+    return {
+      title: d.id ? "编辑记录" : "新增记录",
+      action: "保存",
+      back: "galleryDetail",
+      html, 
+      onAction: saveRecordForm,
+      onBack: () => { openDetail(state.categoryId); },
+      bind(){
+        const sync = () => {
+          $$("#pageBody input[data-f]").forEach(el => { d.values[el.dataset.f] = el.value; });
+        };
+        $$("#pageBody input[data-f]").forEach(el => el.addEventListener("input", sync));
+        const note = $("#recNote");
+        if (note) note.addEventListener("input", () => { d.note = note.value; });
+        $$("#pageBody .chips[data-q]").forEach(box => {
+          box.addEventListener("click", e => {
+            const btn = e.target.closest(".chip"); if (!btn) return;
+            btn.classList.toggle("on");
+            const fid = box.dataset.q;
+            d.values[fid] = $$(".chip.on", box).map(x => x.dataset.v);
+          });
+        });
+        $$("#pageBody .chips[data-media]").forEach(box => {
+          box.addEventListener("click", e => {
+            const add = e.target.closest("[data-add]");
+            const rm = e.target.closest("[data-rm]");
+            const fid = box.dataset.media;
+            const arr = Array.isArray(d.values[fid]) ? d.values[fid] : (d.values[fid] = []);
+            if (add){
+              const f = fieldById(c, fid);
+              if (f.type === "image") arr.push("IMG_" + (arr.length + 1) + ".jpg");
+              else if (f.type === "audio") arr.push("录音_" + (arr.length + 1) + ".m4a");
+              else arr.push("视频_" + (arr.length + 1) + ".mp4");
+              rerender();
+            }
+            if (rm){ arr.splice(Number(rm.dataset.rm), 1); rerender(); }
+          });
+        });
+        const pick = $("#pickDate");
+        if (pick) pick.addEventListener("click", () => {
+          showForm("选择日期", [{ key:"date", label:"日期", type:"date", value:d.date }], out => {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(out.date)){ d.date = out.date; rerender(); }
+            else toast("请选择有效日期");
+          });
+        });
+      }
+    };
+  };
+
+  function saveRecordForm(){
+    const c = categories.find(x => x.id === state.categoryId);
+    const d = state.draft;
+    $$("#pageBody input[data-f]").forEach(el => { d.values[el.dataset.f] = el.value; });
+    const note = $("#recNote");
+    if (note) d.note = note.value;
+    if (d.id){
+      const r = c.records.find(x => x.id === d.id);
+      r.date = d.date; r.values = d.values; r.note = d.note;
+      toast("已保存");
+    } else {
+      c.records.unshift({ id:nid(), date:d.date, time:nowHM(), note:d.note, values:d.values });
+      toast("已记一笔");
+    }
+    openDetail(state.categoryId);
+    renderGallery();
+  }
+
+  /* ---------- 字段配置 ---------- */
+  PAGES["fields"] = function(){
+    const c = categories.find(x => x.id === state.categoryId);
+    const typeName = t => (FIELD_TYPES.find(x => x.k === t) || { label:t }).label;
+    let html = `<div class="page-hint">字段决定「记一笔」表单里的输入项，可上下移动调整顺序。</div>`;
+    if (c.fields.length === 0) html += `<div class="empty-sm">还没有字段<br>点右下角「添加字段」</div>`;
+    c.fields.forEach((f, i) => {
+      html += `<div class="li">
+        <span class="em">${f.type === "number" ? "🔢" : f.type === "quality" ? "🏷" : f.type === "text" ? "📝" : "📎"}</span>
+        <div class="lt"><b>${esc(f.name)}${f.unit ? `<span style="color:var(--muted);font-weight:600">（${esc(f.unit)}）</span>` : ""}</b>
+          <span>${typeName(f.type)}${f.type === "quality" && f.options ? " · " + f.options.join(" / ") : ""}</span></div>
+        <button class="del" data-up="${i}" style="color:var(--muted)">↑</button>
+        <button class="del" data-down="${i}" style="color:var(--muted)">↓</button>
+        <button class="del" data-fdel="${f.id}">🗑</button>
+      </div>`;
+    });
+    return {
+      title:"字段配置", fab:"＋ 添加字段", back:"galleryDetail",
+      onBack: () => openDetail(state.categoryId),
+      html,
+      onFab: () => addField(c),
+      bind(){
+        $$("#pageBody [data-fdel]").forEach(b => b.addEventListener("click", () => {
+          c.fields = c.fields.filter(f => f.id !== b.dataset.fdel);
+          c.records.forEach(r => { delete r.values[b.dataset.fdel]; });
+          rerender(); renderDetailRecords(c); renderDetailStats(c);
+          toast("已删除字段");
+        }));
+        $$("#pageBody [data-up]").forEach(b => b.addEventListener("click", () => moveField(c, Number(b.dataset.up), -1)));
+        $$("#pageBody [data-down]").forEach(b => b.addEventListener("click", () => moveField(c, Number(b.dataset.down), 1)));
+      }
+    };
+  };
+  function moveField(c, i, dir){
+    const j = i + dir;
+    if (j < 0 || j >= c.fields.length) return;
+    const t = c.fields[i]; c.fields[i] = c.fields[j]; c.fields[j] = t;
+    rerender();
+  }
+  function addField(c){
+    showForm("添加字段", [
+      { key:"name", label:"字段名称", type:"text", ph:"例如：评分" },
+      { key:"type", label:"字段类型", type:"chips", options:FIELD_TYPES.map(t => t.label), value:"文本" },
+      { key:"unit", label:"单位（仅数值字段）", type:"text", ph:"例如：分 / 页 / 分钟" },
+      { key:"options", label:"品质标签（仅品质字段，逗号分隔）", type:"text", ph:"神作,经典,一般,避雷" }
+    ], out => {
+      if (!out.name){ toast("请填写字段名称"); return; }
+      const type = (FIELD_TYPES.find(t => t.label === out.type) || { k:"text" }).k;
+      const f = { id:"f" + nid(), name:out.name, type };
+      if (type === "number" && out.unit) f.unit = out.unit;
+      if (type === "quality") f.options = out.options ? out.options.split(/[,，]/).map(s => s.trim()).filter(Boolean) : ["未配置标签选项"];
+      c.fields.push(f);
+      rerender(); renderDetailRecords(c); renderDetailStats(c);
+      toast("已添加字段");
+    });
+  }
+
+  /* ---------- 计划详情 ---------- */
+  PAGES["planDetail"] = function(planId){
+    const p = plans.find(x => x.id === planId) || plans[0];
+    const m = modules.find(x => x.key === p.module) || modules[0];
+    const done = p.value >= p.target;
+    const labels = last14().map(mdLabel);
+    const values = last14().map((iso, i) => iso === todayISO() ? p.value : (i % 5 === 0 ? 1 : 0));
+    const html = `
+      <div class="stat-grid">
+        <div class="stat-box"><b>${fmt(p.value)}</b><span>今日</span></div>
+        <div class="stat-box"><b>${fmt(p.target)}${p.unit}</b><span>目标</span></div>
+        <div class="stat-box"><b>${done ? "已达标" : "未达标"}</b><span>状态</span></div>
+      </div>
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;margin-bottom:2px">近 14 天</div>
+        <div class="chart-wrap" id="planChart"></div>
+        <div class="chart-caption"><span>${labels[0]}</span><span>${labels[labels.length-1]}</span></div>
+      </div>
+      <div class="mini-title">快速打卡</div>
+      <div class="li" id="planCheck">
+        <span class="em">${p.icon}</span>
+        <div class="lt"><b>${esc(p.name)}</b><span>所属模块：${m.emoji} ${m.name}</span></div>
+        <span class="num">${done ? "✓ 已打卡" : "＋1"}</span>
+      </div>
+      <div class="page-hint">每次点击只 +1；达到目标后当天不再重复写入。</div>`;
+    return {
+      title:p.icon + " " + p.name,
+      html,
+      onBack: () => go("self"),
+      bind(){
+        requestAnimationFrame(() => {
+          const wrap = $("#planChart");
+          if (wrap) renderChart(wrap, values, labels, labels.map((l, i) => l + "\n完成 " + values[i] + p.unit));
+        });
+        $("#planCheck").addEventListener("click", () => {
+          if (p.value >= p.target){ toast("今日已打卡"); return; }
+          p.value += 1;
+          rerender(); renderSelf();
+          toast(p.value >= p.target ? "今日已打卡 ✓" : "打卡成功 +1");
+        });
+      }
+    };
+  };
+
+
+  /* ---------- self 模块二级页 ---------- */
+  function weekStart(){
+    const d = new Date(); const day = (d.getDay() + 6) % 7;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+  }
+  function inThisWeek(iso){ return new Date(iso + "T00:00:00") >= weekStart(); }
+  function trendOf(list, dateKey, valFn){
+    const labels = last14().map(mdLabel);
+    const values = last14().map(iso => list.filter(x => x[dateKey] === iso).reduce((s, x) => s + valFn(x), 0));
+    return { labels, values };
+  }
+
+  /* 健身打卡 */
+  PAGES["mod-fitness"] = function(){
+    const list = selfData.fitness;
+    const wk = list.filter(x => inThisWeek(x.date));
+    const t = trendOf(list, "date", x => x.mins);
+    const today = list.filter(x => x.date === todayISO());
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${wk.length}</b><span>本周次数</span></div>
+        <div class="stat-box"><b>${wk.reduce((s,x) => s + x.mins, 0)}</b><span>本周分钟</span></div>
+        <div class="stat-box"><b>${list.length}</b><span>累计记录</span></div>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:2px">近 14 天训练时长</div>
+        <div class="chart-wrap" id="fitChart"></div>
+        <div class="chart-caption"><span>${t.labels[0]}</span><span>${t.labels[t.labels.length-1]}</span></div>
+      </div>
+      <div class="mini-title">今日锻炼 · ${today.length} 条</div>`;
+    if (list.length === 0) html += `<div class="empty-sm">还没有锻炼记录，点右下角添加</div>`;
+    list.slice().sort((a,b) => a.date < b.date ? 1 : -1).forEach(x => {
+      const parts = [];
+      if (x.type === "力量") parts.push(x.sets + " 组 × " + x.reps + " 次" + (x.weight ? " · " + x.weight + "kg" : ""));
+      parts.push(x.mins + " 分钟");
+      if (x.km) parts.push(x.km + " km");
+      html += `<div class="li">
+        <span class="em">${x.type === "跑步" ? "🏃" : x.type === "拉伸" ? "🧘" : "🏋️"}</span>
+        <div class="lt"><b>${esc(x.action || x.type)}</b><span>${mdLabel(x.date)} · ${parts.join(" · ")}</span></div>
+        <button class="del" data-fitdel="${x.id}">🗑</button>
+      </div>`;
+    });
+    return {
+      title:"🏃 健身打卡", fab:"＋ 新增锻炼", back:"self",
+      html, onFab: addFitness,
+      bind(){
+        requestAnimationFrame(() => {
+          const w = $("#fitChart");
+          if (w) renderChart(w, t.values, t.labels, t.labels.map((l, i) => l + "\n训练 " + t.values[i] + " 分钟"));
+        });
+        $$("#pageBody [data-fitdel]").forEach(b => b.addEventListener("click", () => {
+          selfData.fitness = selfData.fitness.filter(x => String(x.id) !== b.dataset.fitdel);
+          rerender(); renderSelf(); toast("已删除");
+        }));
+      }
+    };
+  };
+  function addFitness(){
+    showForm("新增锻炼", [
+      { key:"type", label:"类型", type:"chips", options:["跑步","力量","拉伸"], value:"力量" },
+      { key:"part", label:"部位", type:"text", ph:"胸 / 背 / 腿 / 有氧" },
+      { key:"action", label:"动作", type:"text", ph:"例如：卧推 / 慢跑" },
+      { key:"sets", label:"组数", type:"number", value:"3" },
+      { key:"reps", label:"次数", type:"number", value:"10" },
+      { key:"weight", label:"重量", type:"number", unit:"kg" },
+      { key:"mins", label:"时长", type:"number", unit:"分钟", value:"30" },
+      { key:"km", label:"距离", type:"number", unit:"km" },
+      { key:"note", label:"备注", type:"text" }
+    ], out => {
+      if (!out.action){ toast("请填写动作"); return; }
+      selfData.fitness.unshift({ id:nid(), date:todayISO(), type:out.type, part:out.part,
+        action:out.action, sets:Number(out.sets) || 0, reps:Number(out.reps) || 0,
+        weight:Number(out.weight) || 0, mins:Number(out.mins) || 0, km:Number(out.km) || 0, note:out.note });
+      rerender(); renderSelf(); toast("已记录锻炼");
+    });
+  }
+
+  /* 饮食计划 */
+  PAGES["mod-diet"] = function(){
+    const list = selfData.diet;
+    const t = trendOf(list, "date", () => 1);
+    const today = list.filter(x => x.date === todayISO());
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${today.length}</b><span>今日记录</span></div>
+        <div class="stat-box"><b>${list.filter(x => inThisWeek(x.date)).length}</b><span>本周记录</span></div>
+        <div class="stat-box"><b>${selfData.commonFoods.length}</b><span>常用食物</span></div>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:2px">近 14 天记录数</div>
+        <div class="chart-wrap" id="dietChart"></div>
+        <div class="chart-caption"><span>${t.labels[0]}</span><span>${t.labels[t.labels.length-1]}</span></div>
+      </div>`;
+    ["早餐","午餐","晚餐","加餐"].forEach(meal => {
+      const rows = today.filter(x => x.meal === meal);
+      html += `<div class="mini-title">${meal} · ${rows.length}<span></span></div>`;
+      if (rows.length === 0) html += `<div class="empty-sm" style="padding:12px 0">暂无记录</div>`;
+      rows.forEach(x => {
+        html += `<div class="li"><span class="em">🍽</span>
+          <div class="lt"><b>${esc(x.food)}</b><span>${esc(x.amount || "")}${x.note ? " · " + esc(x.note) : ""}</span></div>
+          <button class="del" data-dietdel="${x.id}">🗑</button></div>`;
+      });
+    });
+    return {
+      title:"🍚 饮食计划", fab:"＋ 添加记录", action:"常用食物", back:"self",
+      html,
+      onAction: () => openPage("commonFoods"),
+      onFab: addDiet,
+      bind(){
+        requestAnimationFrame(() => {
+          const w = $("#dietChart");
+          if (w) renderChart(w, t.values, t.labels, t.labels.map((l, i) => l + "\n记录 " + t.values[i] + " 条"));
+        });
+        $$("#pageBody [data-dietdel]").forEach(b => b.addEventListener("click", () => {
+          selfData.diet = selfData.diet.filter(x => String(x.id) !== b.dataset.dietdel);
+          rerender(); renderSelf(); toast("已删除");
+        }));
+      }
+    };
+  };
+  function addDiet(){
+    showForm("添加饮食记录", [
+      { key:"meal", label:"餐次", type:"chips", options:["早餐","午餐","晚餐","加餐"], value:"早餐" },
+      { key:"food", label:"食物名称", type:"text", ph:"例如：鸡蛋" },
+      { key:"amount", label:"数量", type:"text", ph:"例如：2 个 / 250ml" },
+      { key:"note", label:"备注", type:"text" }
+    ], out => {
+      if (!out.food){ toast("请填写食物名称"); return; }
+      selfData.diet.unshift({ id:nid(), date:todayISO(), meal:out.meal, food:out.food, amount:out.amount, note:out.note });
+      rerender(); renderSelf(); toast("已添加");
+    });
+  }
+  PAGES["commonFoods"] = function(){
+    let html = `<div class="page-hint">常用食物会出现在新增饮食记录的快捷选择里。</div>`;
+    selfData.commonFoods.forEach(f => {
+      html += `<div class="li"><span class="em">${f.emoji}</span>
+        <div class="lt"><b>${esc(f.name)}</b></div>
+        <button class="del" data-fooddel="${f.id}">🗑</button></div>`;
+    });
+    return {
+      title:"常用食物", fab:"＋ 添加食物", back:"mod-diet",
+      html,
+      onBack: () => openPage("mod-diet"),
+      onFab: () => showForm("添加常用食物", [
+        { key:"emoji", label:"Emoji", type:"text", value:"🍽" },
+        { key:"name", label:"名称", type:"text", ph:"例如：鸡胸肉" }
+      ], out => {
+        if (!out.name){ toast("请填写名称"); return; }
+        selfData.commonFoods.push({ id:nid(), emoji:out.emoji || "🍽", name:out.name });
+        rerender(); toast("已添加");
+      }),
+      bind(){
+        $$("#pageBody [data-fooddel]").forEach(b => b.addEventListener("click", () => {
+          selfData.commonFoods = selfData.commonFoods.filter(x => String(x.id) !== b.dataset.fooddel);
+          rerender(); toast("已删除");
+        }));
+      }
+    };
+  };
+
+  /* ---------- AI ---------- */
+  function renderSessions(){
+    $("#sessionList").innerHTML = sessions.map(s =>
+      `<div class="card session" data-session="${s.id}">
+        <div class="st">
+          <div class="t">${s.title} <span class="badge-local">本地</span></div>
+          <div class="m">${s.model} · ${s.time}</div>
+        </div>
+        <button class="icon-btn" data-sdel="${s.id}" style="width:32px;height:32px;font-size:16px">⋮</button>
+      </div>`
+    ).join("");
+    $$("#sessionList .session").forEach(el => {
+      el.addEventListener("click", e => {
+        if (e.target.dataset.sdel) return;
+        openChat(Number(el.dataset.session));
+      });
+    });
+    $$("#sessionList [data-sdel]").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const s = sessions.find(x => String(x.id) === btn.dataset.sdel);
+        showActions(s.title, [
+          { label:"重命名", fn:() => showForm("重命名对话",
+              [{ key:"name", label:"名称", type:"text", value:s.title }],
+              out => { if (!out.name){ toast("请填写名称"); return; } s.title = out.name; renderSessions(); toast("已重命名"); }) },
+          { label:"删除", danger:true, fn:() => {
+              sessions.splice(sessions.indexOf(s), 1);
+              renderSessions(); toast("已删除对话");
+            } }
+        ]);
+      });
+    });
+  }
+
+  function openChat(id){
+    go("chat");
+    renderMessages();
+    setTimeout(() => { const box = $("#chatBox"); if (box) box.scrollTop = box.scrollHeight; }, 30);
+  }
+
+  function renderMessages(){
+    const box = $("#chatBox");
+    box.innerHTML = state.messages.map(m => {
+      if (m.role === "user") return `<div class="msg user">${esc(m.text)}</div>`;
+      const think = (m.think && state.thinkingEnabled)
+        ? `<details class="think"><summary>思考过程</summary><p>${esc(m.think)}</p></details>` : "";
+      return `<div class="msg bot">${think}${esc(m.text).replace(/\n/g,"<br>")}</div>`;
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+  }
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+
+  function sendMessage(){
+    const input = $("#chatInput");
+    const text = input.value.trim();
+    if (!text) return;
+    state.messages.push({ role:"user", text });
+    input.value = "";
+    renderMessages();
+    setTimeout(() => {
+      const replies = [
+        { think:"用户在使用本地模型。图鉴内置 llama.cpp，模型已加载，可以离线生成。强调隐私即可。",
+          text:"收到。这条回复同样由本机生成——即使现在断网，图鉴也能继续对话，所有记录只保存在你的设备上。" },
+        { think:"问题偏向使用方法。提示模型管理里可以下载或导入 GGUF，按内存选量化等级。",
+          text:"可以在「本地模型管理」里下载或导入 GGUF 模型。内存较小的手机建议选 Q4 量化的 1.7B 左右模型，速度更快。" },
+        { think:"用户在了解思考模式。说明思考内容会折叠，可切到直接回答。",
+          text:"如果模型支持思考模式，我会先把推理过程折叠在「思考过程」里；关掉「思考模式」后只显示最终回答。" }
+      ];
+      const r = replies[Math.floor(Math.random() * replies.length)];
+      state.messages.push({ role:"bot", think:r.think, text:r.text });
+      renderMessages();
+    }, 600);
+  }
+
+  /* 开发工作 */
+  PAGES["mod-dev"] = function(){
+    const filter = state.seg.dev;
+    const list = selfData.dev.filter(p => filter === "全部" || p.status === filter);
+    let html = `<div class="chips" id="devFilter">${["全部","进行中","已完成","搁置"].map(s =>
+      `<button class="chip ${filter === s ? "on" : ""}" data-status="${s}">${s}</button>`).join("")}</div><div style="height:12px"></div>`;
+    if (list.length === 0)
+      html += `<div class="empty-sm">📦<br>暂无项目<br>点右上 + 添加第一个项目</div>`;
+    list.forEach(p => {
+      const done = p.tasks.filter(x => x.done).length;
+      html += `<div class="li" data-proj="${p.id}">
+        <span class="em">📦</span>
+        <div class="lt"><b>${esc(p.name)}</b><span>状态: ${p.status} · 任务: ${done}/${p.tasks.length}</span></div>
+        <span class="tag">${p.status}</span>
+      </div>`;
+    });
+    return {
+      title:"💻 开发工作", fab:"＋ 添加项目", action:"＋", back:"self",
+      html,
+      onFab: addProject, onAction: addProject,
+      bind(){
+        $$("#devFilter .chip").forEach(b => b.addEventListener("click", () => {
+          state.seg.dev = b.dataset.status; rerender();
+        }));
+        $$("#pageBody [data-proj]").forEach(el => el.addEventListener("click", () => openPage("devProject", el.dataset.proj)));
+      }
+    };
+  };
+  function addProject(){
+    showForm("添加项目", [
+      { key:"name", label:"项目名", type:"text", ph:"例如：图鉴 App" },
+      { key:"desc", label:"描述", type:"text" },
+      { key:"status", label:"状态", type:"chips", options:["进行中","已完成","搁置"], value:"进行中" }
+    ], out => {
+      if (!out.name){ toast("请填写项目名"); return; }
+      selfData.dev.unshift({ id:nid(), name:out.name, desc:out.desc, status:out.status, tasks:[], progress:[] });
+      rerender(); renderSelf(); toast("已添加项目");
+    });
+  }
+  PAGES["devProject"] = function(projectId){
+    const p = selfData.dev.find(x => String(x.id) === String(projectId));
+    if (!p) return { title:"项目", html:"", back:"mod-dev" };
+    const doneCount = p.tasks.filter(t => t.done).length;
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${doneCount}/${p.tasks.length}</b><span>任务</span></div>
+        <div class="stat-box"><b>${p.status}</b><span>状态</span></div>
+        <div class="stat-box"><b>${p.progress.length}</b><span>进展</span></div>
+      </div>
+      <div class="page-hint">${esc(p.desc || "暂无描述")}</div>
+      <div class="mini-title">任务清单<button id="addTask">+ 任务</button></div>`;
+    if (p.tasks.length === 0) html += `<div class="empty-sm">暂无任务，点 + 任务添加</div>`;
+    p.tasks.forEach(t => {
+      html += `<div class="li" data-task="${t.id}">
+        <span class="cbox ${t.done ? "on" : ""}">${t.done ? "✓" : ""}</span>
+        <div class="lt"><b style="${t.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(t.text)}</b>
+          <span>优先级：${t.priority}</span></div>
+        <button class="del" data-taskdel="${t.id}">🗑</button>
+      </div>`;
+    });
+    html += `<div class="mini-title">进展备注<button id="addProgress">+ 备注</button></div>`;
+    if (p.progress.length === 0) html += `<div class="empty-sm">暂无进展备注</div>`;
+    p.progress.forEach(x => {
+      html += `<div class="li"><span class="em">·</span>
+        <div class="lt"><span style="font-size:12.5px">${x.date} — ${esc(x.text)}</span></div></div>`;
+    });
+    return {
+      title:"📦 " + p.name, action:"编辑", back:"mod-dev",
+      html,
+      onBack: () => openPage("mod-dev"),
+      onAction: () => showForm("编辑项目", [
+        { key:"name", label:"项目名", type:"text", value:p.name },
+        { key:"desc", label:"描述", type:"text", value:p.desc },
+        { key:"status", label:"状态", type:"chips", options:["进行中","已完成","搁置"], value:p.status }
+      ], out => {
+        if (!out.name){ toast("请填写项目名"); return; }
+        p.name = out.name; p.desc = out.desc; p.status = out.status;
+        rerender(); toast("已保存");
+      }),
+      bind(){
+        $("#addTask").addEventListener("click", () => showForm("添加任务", [
+          { key:"text", label:"任务内容", type:"text" },
+          { key:"priority", label:"优先级", type:"chips", options:["高","中","低"], value:"中" }
+        ], out => {
+          if (!out.text){ toast("请填写任务内容"); return; }
+          p.tasks.push({ id:nid(), text:out.text, done:false, priority:out.priority });
+          rerender(); renderSelf(); toast("已添加任务");
+        }));
+        $("#addProgress").addEventListener("click", () => showForm("进展备注", [
+          { key:"text", label:"备注内容", type:"textarea" }
+        ], out => {
+          if (!out.text){ toast("请填写备注内容"); return; }
+          const d = new Date();
+          p.progress.unshift({ id:nid(), date:pad(d.getMonth()+1) + "-" + pad(d.getDate()), text:out.text });
+          rerender(); toast("已添加备注");
+        }));
+        $$("#pageBody [data-task]").forEach(el => el.addEventListener("click", e => {
+          if (e.target.dataset.taskdel) return;
+          const t = p.tasks.find(x => String(x.id) === el.dataset.task);
+          t.done = !t.done; rerender(); renderSelf();
+        }));
+        $$("#pageBody [data-taskdel]").forEach(b => b.addEventListener("click", e => {
+          e.stopPropagation();
+          p.tasks = p.tasks.filter(x => String(x.id) !== b.dataset.taskdel);
+          rerender(); toast("已删除任务");
+        }));
+      }
+    };
+  };
+
+  /* 自媒体 */
+  PAGES["mod-media"] = function(){
+    const md = selfData.media;
+    const tab = state.seg.media;
+    const totalPlay = md.videos.reduce((s, v) => s + v.play, 0);
+    const income = md.income.reduce((s, i) => s + i.amount, 0);
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${totalPlay.toLocaleString()}</b><span>总播放</span></div>
+        <div class="stat-box"><b>¥${income.toFixed(0)}</b><span>已收收益</span></div>
+        <div class="stat-box"><b>${md.videos.length}</b><span>视频数</span></div>
+      </div>
+      <div class="seg">${["选题灵感","视频数据","收益记录"].map(s =>
+        `<button class="${tab === s ? "on" : ""}" data-mtab="${s}">${s}</button>`).join("")}</div>`;
+
+    if (tab === "选题灵感"){
+      if (!md.inspiration.length) html += `<div class="empty-sm">还没有选题，点右下角添加</div>`;
+      md.inspiration.forEach(x => {
+        html += `<div class="li"><span class="em">💡</span>
+          <div class="lt"><b>${esc(x.title)}</b><span>${esc(x.type)}${x.note ? " · " + esc(x.note) : ""}</span></div>
+          <button class="del" data-mdel="inspiration:${x.id}">🗑</button></div>`;
+      });
+    } else if (tab === "视频数据"){
+      if (!md.videos.length) html += `<div class="empty-sm">还没有视频数据，点右下角添加</div>`;
+      md.videos.forEach(x => {
+        html += `<div class="li"><span class="em">🎬</span>
+          <div class="lt"><b>${esc(x.title)}</b>
+            <span>播放 ${x.play} · 赞 ${x.like} · 藏 ${x.fav} · 评 ${x.comment}</span></div>
+          <button class="del" data-mdel="videos:${x.id}">🗑</button></div>`;
+      });
+    } else {
+      if (!md.income.length) html += `<div class="empty-sm">还没有收益记录，点右下角添加</div>`;
+      md.income.forEach(x => {
+        html += `<div class="li"><span class="em">💰</span>
+          <div class="lt"><b>${esc(x.name)}</b><span>入账 ${mdLabel(todayISO())}</span></div>
+          <span class="num">¥${x.amount}</span>
+          <button class="del" data-mdel="income:${x.id}">🗑</button></div>`;
+      });
+    }
+    const fabText = tab === "选题灵感" ? "＋ 添加选题" : tab === "视频数据" ? "＋ 添加数据" : "＋ 添加收益";
+    return {
+      title:"🎬 自媒体", fab:fabText, back:"self",
+      html, onFab: () => addMedia(tab),
+      bind(){
+        $$("#pageBody [data-mtab]").forEach(b => b.addEventListener("click", () => {
+          state.seg.media = b.dataset.mtab; rerender();
+        }));
+        $$("#pageBody [data-mdel]").forEach(b => b.addEventListener("click", () => {
+          const kv = b.dataset.mdel.split(":");
+          md[kv[0]] = md[kv[0]].filter(x => String(x.id) !== kv[1]);
+          rerender(); renderSelf(); toast("已删除");
+        }));
+      }
+    };
+  };
+  function addMedia(tab){
+    if (tab === "选题灵感"){
+      showForm("添加选题", [
+        { key:"title", label:"标题", type:"text" },
+        { key:"type", label:"类型", type:"chips", options:["视频","图文","短片"], value:"视频" },
+        { key:"note", label:"备注", type:"text" }
+      ], out => {
+        if (!out.title){ toast("请填写标题"); return; }
+        selfData.media.inspiration.unshift({ id:nid(), title:out.title, type:out.type, note:out.note });
+        rerender(); toast("已添加选题");
+      });
+    } else if (tab === "视频数据"){
+      showForm("添加视频数据", [
+        { key:"title", label:"视频标题", type:"text" },
+        { key:"play", label:"播放量", type:"number", value:"0" },
+        { key:"like", label:"点赞", type:"number", value:"0" },
+        { key:"fav", label:"收藏", type:"number", value:"0" },
+        { key:"comment", label:"评论", type:"number", value:"0" }
+      ], out => {
+        if (!out.title){ toast("请填写视频标题"); return; }
+        selfData.media.videos.unshift({ id:nid(), title:out.title, play:Number(out.play) || 0,
+          like:Number(out.like) || 0, fav:Number(out.fav) || 0, comment:Number(out.comment) || 0 });
+        rerender(); renderSelf(); toast("已添加视频数据");
+      });
+    } else {
+      showForm("添加收益记录", [
+        { key:"name", label:"项目名称", type:"text" },
+        { key:"amount", label:"金额", type:"number", unit:"元", value:"0" }
+      ], out => {
+        if (!out.name){ toast("请填写项目名称"); return; }
+        selfData.media.income.unshift({ id:nid(), name:out.name, amount:Number(out.amount) || 0 });
+        rerender(); renderSelf(); toast("已添加收益");
+      });
+    }
+  }
+
+  /* 咨询工作 */
+  PAGES["mod-consult"] = function(){
+    const c = selfData.consult;
+    const tab = state.seg.consult;
+    const total = c.income.reduce((s, x) => s + x.amount, 0);
+    const unpaid = c.income.filter(x => !x.received).reduce((s, x) => s + x.amount, 0);
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>¥${total}</b><span>本月收入</span></div>
+        <div class="stat-box"><b>¥${unpaid}</b><span>未收款</span></div>
+        <div class="stat-box"><b>${c.clients.filter(x => x.status === "进行中").length}</b><span>进行中客户</span></div>
+      </div>
+      <div class="seg">${["客户","项目","收入"].map(s =>
+        `<button class="${tab === s ? "on" : ""}" data-ctab="${s}">${s}</button>`).join("")}</div>`;
+
+    if (tab === "客户"){
+      if (!c.clients.length) html += `<div class="empty-sm">还没有客户，点右下角添加</div>`;
+      c.clients.forEach(x => {
+        html += `<div class="li"><span class="em">👤</span>
+          <div class="lt"><b>${esc(x.name)}</b><span>${esc(x.contact)}</span></div>
+          <span class="tag" data-cstatus="${x.id}">${x.status}</span>
+          <button class="del" data-cdel="clients:${x.id}">🗑</button></div>`;
+      });
+    } else if (tab === "项目"){
+      if (!c.projects.length) html += `<div class="empty-sm">还没有项目，点右下角添加</div>`;
+      c.projects.forEach(x => {
+        html += `<div class="li"><span class="em">📁</span>
+          <div class="lt"><b>${esc(x.name)}</b><span>客户：${esc(x.client)}</span></div>
+          <span class="tag" data-pstatus="${x.id}">${x.status}</span>
+          <button class="del" data-cdel="projects:${x.id}">🗑</button></div>`;
+      });
+    } else {
+      if (!c.income.length) html += `<div class="empty-sm">还没有收入记录，点右下角添加</div>`;
+      c.income.forEach(x => {
+        html += `<div class="li"><span class="em">💰</span>
+          <div class="lt"><b>${esc(x.name)}</b><span>${x.received ? "已收款" : "未收款"}</span></div>
+          <span class="num">¥${x.amount}</span>
+          <button class="del" data-crecv="${x.id}" style="color:${x.received ? "var(--accent)" : "var(--muted)"}">${x.received ? "✓" : "○"}</button>
+          <button class="del" data-cdel="income:${x.id}">🗑</button></div>`;
+      });
+    }
+    const fabText = tab === "客户" ? "＋ 添加客户" : tab === "项目" ? "＋ 添加项目" : "＋ 添加收入";
+    return {
+      title:"🤝 咨询工作", fab:fabText, back:"self",
+      html, onFab: () => addConsult(tab),
+      bind(){
+        $$("#pageBody [data-ctab]").forEach(b => b.addEventListener("click", () => {
+          state.seg.consult = b.dataset.ctab; rerender();
+        }));
+        $$("#pageBody [data-cdel]").forEach(b => b.addEventListener("click", () => {
+          const kv = b.dataset.cdel.split(":");
+          c[kv[0]] = c[kv[0]].filter(x => String(x.id) !== kv[1]);
+          rerender(); renderSelf(); toast("已删除");
+        }));
+        $$("#pageBody [data-cstatus]").forEach(b => b.addEventListener("click", () => {
+          const x = c.clients.find(v => String(v.id) === b.dataset.cstatus);
+          x.status = x.status === "进行中" ? "已结束" : "进行中";
+          rerender(); toast("状态已更新");
+        }));
+        $$("#pageBody [data-pstatus]").forEach(b => b.addEventListener("click", () => {
+          const x = c.projects.find(v => String(v.id) === b.dataset.pstatus);
+          x.status = x.status === "进行中" ? "已完成" : "进行中";
+          rerender(); toast("状态已更新");
+        }));
+        $$("#pageBody [data-crecv]").forEach(b => b.addEventListener("click", () => {
+          const x = c.income.find(v => String(v.id) === b.dataset.crecv);
+          x.received = !x.received;
+          rerender(); renderSelf(); toast(x.received ? "已标记收款" : "已标记未收");
+        }));
+      }
+    };
+  };
+  function addConsult(tab){
+    if (tab === "客户"){
+      showForm("添加客户", [
+        { key:"name", label:"客户名称", type:"text" },
+        { key:"contact", label:"联系方式", type:"text", ph:"微信 / 手机 / 邮箱" },
+        { key:"status", label:"状态", type:"chips", options:["进行中","已结束"], value:"进行中" }
+      ], out => {
+        if (!out.name){ toast("请填写客户名称"); return; }
+        selfData.consult.clients.unshift({ id:nid(), name:out.name, contact:out.contact, status:out.status });
+        rerender(); renderSelf(); toast("已添加客户");
+      });
+    } else if (tab === "项目"){
+      showForm("添加项目", [
+        { key:"name", label:"项目名称", type:"text" },
+        { key:"client", label:"所属客户", type:"text" },
+        { key:"status", label:"状态", type:"chips", options:["进行中","已完成"], value:"进行中" }
+      ], out => {
+        if (!out.name){ toast("请填写项目名称"); return; }
+        selfData.consult.projects.unshift({ id:nid(), name:out.name, client:out.client, status:out.status });
+        rerender(); toast("已添加项目");
+      });
+    } else {
+      showForm("添加收入", [
+        { key:"name", label:"收入名称", type:"text" },
+        { key:"amount", label:"金额", type:"number", unit:"元", value:"0" }
+      ], out => {
+        if (!out.name){ toast("请填写收入名称"); return; }
+        selfData.consult.income.unshift({ id:nid(), name:out.name, amount:Number(out.amount) || 0, received:false });
+        rerender(); renderSelf(); toast("已添加收入");
+      });
+    }
+  }
+
+  /* 游戏娱乐 */
+  PAGES["mod-game"] = function(){
+    const games = selfData.games;
+    const weekMin = games.reduce((s, g) => s + g.logs.filter(l => inThisWeek(l.date)).reduce((a, l) => a + l.mins, 0), 0);
+    const allMin = games.reduce((s, g) => s + g.logs.reduce((a, l) => a + l.mins, 0), 0);
+    let html = `<div class="card" style="margin-bottom:12px;text-align:center">
+        <div style="font-size:11.5px;color:var(--muted)">本周游戏时长</div>
+        <div style="font-size:26px;font-weight:800;margin:4px 0">${(weekMin / 60).toFixed(1)} 小时</div>
+        <div style="font-size:11.5px;color:var(--muted)">${weekMin} 分钟</div>
+      </div>
+      <div class="mini-title">游戏列表</div>`;
+    if (!games.length) html += `<div class="empty-sm">还没有游戏，点右下角添加</div>`;
+    games.forEach(g => {
+      const mins = g.logs.reduce((a, l) => a + l.mins, 0);
+      const pct = allMin ? Math.round(mins / allMin * 100) : 0;
+      html += `<div class="li" data-game="${g.id}">
+        <span class="em">${g.emoji}</span>
+        <div class="lt"><b>${esc(g.name)}</b><span>${mins}分钟 · ${pct}% · ${g.logs.length} 条记录</span></div>
+        <span class="ar" style="color:var(--muted)">›</span>
+      </div>`;
+    });
+    return {
+      title:"🎮 游戏娱乐", fab:"＋ 添加游戏", back:"self",
+      html,
+      onFab: () => showForm("添加游戏", [
+        { key:"emoji", label:"Emoji", type:"text", value:"🎮" },
+        { key:"name", label:"游戏名", type:"text" }
+      ], out => {
+        if (!out.name){ toast("请填写游戏名"); return; }
+        selfData.games.unshift({ id:nid(), emoji:out.emoji || "🎮", name:out.name, logs:[] });
+        rerender(); toast("已添加游戏");
+      }),
+      bind(){
+        $$("#pageBody [data-game]").forEach(el => el.addEventListener("click", () => openPage("gameDetail", el.dataset.game)));
+      }
+    };
+  };
+  PAGES["gameDetail"] = function(gameId){
+    const g = selfData.games.find(x => String(x.id) === String(gameId));
+    if (!g) return { title:"游戏", html:"", back:"mod-game" };
+    const weekMin = g.logs.filter(l => inThisWeek(l.date)).reduce((a, l) => a + l.mins, 0);
+    const monthMin = g.logs.filter(l => (Date.now() - new Date(l.date + "T00:00:00").getTime()) < 30 * 86400000)
+      .reduce((a, l) => a + l.mins, 0);
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${weekMin}</b><span>本周分钟</span></div>
+        <div class="stat-box"><b>${monthMin}</b><span>近30天</span></div>
+        <div class="stat-box"><b>${g.logs.length}</b><span>总记录</span></div>
+      </div>
+      <div class="mini-title">游玩记录</div>`;
+    if (!g.logs.length) html += `<div class="empty-sm">还没有记录，点右下角 + 添加</div>`;
+    g.logs.slice().sort((a, b) => a.date < b.date ? 1 : -1).forEach(l => {
+      html += `<div class="li"><span class="em">🕹</span>
+        <div class="lt"><b>${l.mins} 分钟</b><span>${mdLabel(l.date)}${l.note ? " · " + esc(l.note) : ""}</span></div>
+        <button class="del" data-gdel="${l.id}">🗑</button></div>`;
+    });
+    return {
+      title:g.emoji + " " + g.name, fab:"＋ 添加记录", action:"编辑", back:"mod-game",
+      html,
+      onBack: () => openPage("mod-game"),
+      onFab: () => showForm("添加游玩记录", [
+        { key:"mins", label:"时长（分钟）", type:"number", value:"30" },
+        { key:"note", label:"备注（段位/结果/感受等）", type:"text" }
+      ], out => {
+        if (!out.mins){ toast("请填写时长"); return; }
+        g.logs.unshift({ id:nid(), date:todayISO(), mins:Number(out.mins) || 0, note:out.note });
+        rerender(); toast("已添加记录");
+      }),
+      onAction: () => showForm("编辑游戏", [
+        { key:"emoji", label:"Emoji", type:"text", value:g.emoji },
+        { key:"name", label:"游戏名", type:"text", value:g.name }
+      ], out => {
+        if (!out.name){ toast("请填写游戏名"); return; }
+        g.emoji = out.emoji || "🎮"; g.name = out.name;
+        rerender(); toast("已保存");
+      }),
+      bind(){
+        $$("#pageBody [data-gdel]").forEach(b => b.addEventListener("click", () => {
+          g.logs = g.logs.filter(x => String(x.id) !== b.dataset.gdel);
+          rerender(); toast("已删除");
+        }));
+      }
+    };
+  };
+
+  /* 本地模型管理 */
+  function loadedModel(){ return models.find(m => m.loaded); }
+  PAGES["models"] = function(){
+    let html = `<div class="page-hint">图鉴内置 llama.cpp，只用本地 GGUF 模型，对话不会联网。同一时间只加载一个模型。</div>`;
+    models.forEach(m => {
+      html += `<div class="li">
+        <span class="em">${m.loaded ? "✅" : "🧠"}</span>
+        <div class="lt"><b>${esc(m.name)} ${m.loaded ? `<span class="tag">已加载</span>` : ""}</b>
+          <span>${esc(m.size)} · ${esc(m.note)}</span></div>
+        <button class="pick" data-load="${m.id}">${m.loaded ? "释放" : "加载"}</button>
+      </div>`;
+    });
+    html += `<div class="mini-title">推荐下载</div>
+      <div class="li"><span class="em">📥</span>
+        <div class="lt"><b>从 HuggingFace 下载 GGUF</b><span>按内存选择量化等级，Q4_K_M 最均衡</span></div>
+        <button class="pick" id="dlModel">下载</button></div>
+      <div class="li"><span class="em">📂</span>
+        <div class="lt"><b>导入本地模型文件</b><span>支持 .gguf，放到私有目录后即可加载</span></div>
+        <button class="pick" id="importModel">导入</button></div>`;
+    return {
+      title:"本地模型管理", back:"ai",
+      html,
+      bind(){
+        $$("#pageBody [data-load]").forEach(b => b.addEventListener("click", () => {
+          const m = models.find(x => x.id === b.dataset.load);
+          if (m.loaded){ m.loaded = false; toast("已释放模型"); }
+          else { models.forEach(x => { x.loaded = false; }); m.loaded = true; toast("已加载 " + m.name); }
+          rerender(); renderSelf();
+        }));
+        $("#dlModel").addEventListener("click", () => toast("开始下载 GGUF（原型演示）"));
+        $("#importModel").addEventListener("click", () => toast("选择 .gguf 文件（原型演示）"));
+      }
+    };
+  };
+
+  /* ---------- 设置 ---------- */
+  PAGES["set-backup"] = function(){
+    let html = `<div class="card" style="margin-bottom:12px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px">备份数据</div>
+        <div class="page-hint" style="margin:0 0 12px">把图鉴栏目与记录、self 打卡与日志、AI 对话一次性打包成 zip。</div>
+        <button class="btn-main" style="width:100%;border:none;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer" id="doBackup">立即备份</button>
+      </div>
+      <div class="mini-title">已有备份</div>`;
+    if (!state.backups.length) html += `<div class="empty-sm">还没有备份文件</div>`;
+    state.backups.forEach(b => {
+      html += `<div class="li"><span class="em">🗜</span>
+        <div class="lt"><b>${esc(b.name)}</b><span>${b.size} · ${b.time}</span></div>
+        <button class="pick" data-restore="${b.id}">恢复</button>
+        <button class="del" data-bdel="${b.id}">🗑</button></div>`;
+    });
+    html += `<div class="mini-title">导入备份</div>
+      <div class="li" id="importZip"><span class="em">📤</span>
+        <div class="lt"><b>从 zip 文件恢复数据</b><span>会覆盖当前全部数据，请先备份</span></div>
+        <span class="ar" style="color:var(--muted)">›</span></div>`;
+    return {
+      title:"备份与恢复", back:"settings",
+      html,
+      bind(){
+        $("#doBackup").addEventListener("click", () => {
+          const d = new Date();
+          state.backups.unshift({ id:nid(), name:"tujian-backup-" + pad(d.getMonth()+1) + pad(d.getDate()) + ".zip",
+            size:"2.4 MB", time:pad(d.getMonth()+1) + "-" + pad(d.getDate()) + " " + nowHM() });
+          rerender(); toast("已创建本地备份");
+        });
+        $$("#pageBody [data-restore]").forEach(b => b.addEventListener("click", () => toast("已恢复该备份（原型演示）")));
+        $$("#pageBody [data-bdel]").forEach(b => b.addEventListener("click", () => {
+          state.backups = state.backups.filter(x => String(x.id) !== b.dataset.bdel);
+          rerender(); toast("已删除备份");
+        }));
+        $("#importZip").addEventListener("click", () => toast("选择 zip 文件（原型演示）"));
+      }
+    };
+  };
+
+  PAGES["set-storage"] = function(){
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>128 MB</b><span>当前占用</span></div>
+        <div class="stat-box"><b>42 MB</b><span>临时缓存</span></div>
+        <div class="stat-box"><b>86 MB</b><span>模型文件</span></div>
+      </div>
+      <div class="li" id="clearCache"><span class="em">🧹</span>
+        <div class="lt"><b>清理临时缓存</b><span>缩略图、导出中间文件</span></div>
+        <span class="tag">清理</span></div>
+      <div class="li" id="freeModel"><span class="em">🧠</span>
+        <div class="lt"><b>释放当前加载的模型</b><span>${loadedModel() ? loadedModel().name + " 正在占用内存" : "当前没有已加载模型"}</span></div>
+        <span class="tag">释放</span></div>
+      <div class="mini-title">导出文件管理</div>
+      <div class="li"><span class="em">📄</span>
+        <div class="lt"><b>Word / PDF 导出位置</b><span>Documents/图鉴导出</span></div>
+        <button class="pick" id="openExport">打开</button></div>
+      <div class="mini-title">高级清理</div>
+      <div class="page-hint" style="color:#B3261E">以下操作会永久删除数据，需输入「删除」二次确认。</div>
+      <div class="check-row" data-adv="gallery"><span class="cbox" id="adv-gallery"></span>清空图鉴记录（保留栏目与字段）</div>
+      <div class="check-row" data-adv="plan"><span class="cbox" id="adv-plan"></span>清空计划打卡记录（保留计划）</div>
+      <div class="check-row" data-adv="ai"><span class="cbox" id="adv-ai"></span>清空全部 AI 对话记录</div>
+      <button class="btn-ghost" style="width:100%;border:none;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;margin-top:12px" id="doAdv">确认清理</button>`;
+    return {
+      title:"缓存与清理", back:"settings",
+      html,
+      bind(){
+        $("#clearCache").addEventListener("click", () => toast("已清理 42 MB 临时缓存"));
+        $("#freeModel").addEventListener("click", () => {
+          const lm = loadedModel();
+          if (!lm){ toast("当前没有已加载模型"); return; }
+          lm.loaded = false; rerender(); renderSelf(); toast("已释放 " + lm.name);
+        });
+        $("#openExport").addEventListener("click", () => toast("Documents/图鉴导出"));
+        $$("#pageBody [data-adv]").forEach(el => el.addEventListener("click", () => {
+          const box = $("#adv-" + el.dataset.adv);
+          box.classList.toggle("on");
+          box.textContent = box.classList.contains("on") ? "✓" : "";
+        }));
+        $("#doAdv").addEventListener("click", () => {
+          const picked = $$("#pageBody .check-row").filter(el => $("#adv-" + el.dataset.adv).classList.contains("on"));
+          if (!picked.length){ toast("请先选择要清理的数据"); return; }
+          showForm("确认清理", [{ key:"word", label:"请输入「删除」以确认", type:"text" }], out => {
+            if (out.word !== "删除"){ toast("输入不正确，未执行清理"); return; }
+            picked.forEach(el => {
+              if (el.dataset.adv === "gallery") categories.forEach(c => { c.records = []; });
+              if (el.dataset.adv === "plan") plans.forEach(p => { p.value = 0; });
+              if (el.dataset.adv === "ai") state.messages = [];
+            });
+            renderGallery(); renderSelf(); renderMessages(); rerender();
+            toast("已清理所选数据");
+          });
+        });
+      }
+    };
+  };
+
+  PAGES["set-ai"] = function(){
+    const s = state.settings;
+    const rows = [
+      { k:"ctx", label:"上下文窗口", min:512, max:8192, step:512 },
+      { k:"maxTok", label:"最大输出", min:64, max:1024, step:64 },
+      { k:"temp", label:"temperature", min:0, max:1.5, step:0.05 },
+      { k:"topP", label:"top_p", min:0.1, max:1, step:0.05 },
+      { k:"topK", label:"top_k", min:1, max:100, step:1 },
+      { k:"penalty", label:"重复惩罚", min:1, max:1.5, step:0.05 }
+    ];
+    const html = rows.map(r => `
+      <div class="slider-row">
+        <div class="sh"><span>${r.label}</span><b id="v-${r.k}">${s[r.k]}</b></div>
+        <input type="range" data-k="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}" value="${s[r.k]}">
+      </div>`).join("") +
+      `<button class="btn-main" style="width:100%;border:none;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer" id="saveAi">保存设置</button>
+       <div class="page-hint" style="margin-top:10px">参数越大越发散；日常对话建议 temperature 0.5、top_p 0.85。</div>`;
+    return {
+      title:"AI 全局设置", back:"settings",
+      html,
+      bind(){
+        $$("#pageBody input[type=range]").forEach(el => el.addEventListener("input", () => {
+          const k = el.dataset.k;
+          state.settings[k] = Number(el.value);
+          $("#v-" + k).textContent = el.value;
+        }));
+        $("#saveAi").addEventListener("click", () => { toast("已保存 AI 参数"); });
+      }
+    };
+  };
+
+  PAGES["set-media"] = function(){
+    const s = state.settings;
+    const html = `<div class="mini-title">默认裁剪比例</div>
+      <div class="chips" id="cropChips">${["1:1","3:4","4:3","16:9"].map(r =>
+        `<button class="chip ${s.cropRatio === r ? "on" : ""}" data-crop="${r}">${r}</button>`).join("")}</div>
+      <div class="page-hint" style="margin-top:10px">相册导入的图片会按该比例裁剪后存到私有目录。</div>
+      <div class="li" style="margin-top:14px"><span class="em">🔇</span>
+        <div class="lt"><b>视频默认静音</b><span>预览与播放时不自动出声</span></div>
+        <div class="switch ${s.muteVideo ? "on" : ""}" id="muteSwitch"><i></i></div></div>`;
+    return {
+      title:"图片/视频设置", back:"settings",
+      html,
+      bind(){
+        $$("#cropChips .chip").forEach(b => b.addEventListener("click", () => {
+          state.settings.cropRatio = b.dataset.crop;
+          $$("#cropChips .chip").forEach(x => x.classList.toggle("on", x === b));
+          toast("默认裁剪比例：" + b.dataset.crop);
+        }));
+        $("#muteSwitch").addEventListener("click", () => {
+          state.settings.muteVideo = !state.settings.muteVideo;
+          $("#muteSwitch").classList.toggle("on", state.settings.muteVideo);
+        });
+      }
+    };
+  };
+
+  PAGES["set-about"] = function(){
+    const html = `<div style="text-align:center;padding:26px 0 18px">
+        <div style="font-size:44px">🏠</div>
+        <div style="font-size:22px;font-weight:800;margin-top:8px">图鉴</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">v1.1.3(33) · 个人数据记录</div>
+      </div>
+      <div class="card">
+        <div class="kv-row"><span>开源许可</span><b>Apache-2.0</b></div>
+        <div class="kv-row"><span>推理引擎</span><b>llama.cpp</b></div>
+        <div class="kv-row"><span>数据存储</span><b>仅本机 Room + 私有目录</b></div>
+        <div class="kv-row"><span>网络</span><b>仅模型下载时使用</b></div>
+        <div class="kv-row"><span>最低系统</span><b>Android 8.0 (API 26)</b></div>
+      </div>
+      <div class="page-hint" style="margin-top:12px">图鉴不收集任何个人数据，所有记录只保存在你的设备上。</div>`;
+    return { title:"关于图鉴", back:"settings", html };
+  };
+
+  function renderSettings(){
+    const s = state.settings;
+    const groups = [
+      { title:"数据管理", rows:[
+        { ic:"💾", t:"备份数据", s:"导出全部图鉴 + self 数据 + AI 对话", page:"set-backup" },
+        { ic:"📤", t:"导入备份", s:"从 zip 文件恢复数据", page:"set-backup" }
+      ]},
+      { title:"存储", rows:[
+        { ic:"🧹", t:"缓存清理", s:"App 占用约 128 MB", page:"set-storage" },
+        { ic:"🗑️", t:"导出文件管理", s:"Word/PDF 导出位置", page:"set-storage" }
+      ]},
+      { title:"AI 设置", rows:[
+        { ic:"🤖", t:"AI 参数配置", s:"温度/最大 token/top_p", page:"set-ai" },
+        { ic:"🎨", t:"图片/视频设置", s:`默认裁剪 ${s.cropRatio} · ${s.muteVideo ? "视频静音" : "视频有声"}`, page:"set-media" }
+      ]},
+      { title:"外观", rows:[
+        { ic:"🎨", t:"主题", s: themeList.find(x => x.id === state.themeId).label, go:"theme" }
+      ]},
+      { title:"", rows:[
+        { ic:"ℹ️", t:"关于 图鉴", s:"v1.1.3(33) · 个人数据记录", page:"set-about" }
+      ]}
+    ];
+    $("#settingsBody").innerHTML = groups.map((g, gi) =>
+      `<div class="set-group">
+        ${g.title ? `<div class="gh">${g.title}</div>` : ""}
+        ${g.rows.map((r, i) =>
+          `<div class="set-row" data-row="${gi}-${i}">
+            <span class="ic">${r.ic}</span>
+            <div class="tx"><b>${r.t}</b><span>${r.s}</span></div>
+            <span class="ar">›</span>
+          </div>`
+        ).join("")}
+      </div>`
+    ).join("");
+    $$("#settingsBody .set-row").forEach(el => {
+      el.addEventListener("click", () => {
+        const parts = el.dataset.row.split("-");
+        const g = groups[Number(parts[0])];
+        const r = g && g.rows[Number(parts[1])];
+        if (!r) return;
+        if (r.page) openPage(r.page);
+        else if (r.go) go(r.go);
+      });
+    });
+  }
+
+  function renderThemes(){
+    $("#themeList").innerHTML = themeList.map(t =>
+      `<div class="theme-row" data-theme="${t.id}">
+        <div class="dots">${t.dots.map(c => `<span style="background:${c}"></span>`).join("")}</div>
+        <div class="tl">${t.label}</div>
+        ${state.themeId === t.id ? `<span class="ck">✓</span>` : ""}
+      </div>`
+    ).join("");
+    $$("#themeList .theme-row").forEach(el => {
+      el.addEventListener("click", () => {
+        setTheme(el.dataset.theme);
+        renderThemes();
+        toast("已切换主题：" + themeList.find(x => x.id === el.dataset.theme).label);
+      });
+    });
+  }
+
+  /* ---------- 弹层 ---------- */
+  function showActions(title, actions){
+    const sheet = $("#actionSheet");
+    sheet.innerHTML = `<h3>${title}</h3>` +
+      actions.map((a, i) => `<button class="act ${a.danger ? "danger" : ""}" data-a="${i}">${a.label}</button>`).join("") +
+      `<button class="act" data-a="-1" style="text-align:center;color:var(--muted);margin-top:6px">取消</button>`;
+    $("#actionMask").classList.add("show");
+    $$("#actionSheet .act").forEach(btn => {
+      btn.addEventListener("click", () => {
+        $("#actionMask").classList.remove("show");
+        const idx = Number(btn.dataset.a);
+        if (idx >= 0 && actions[idx]) actions[idx].fn();
+      });
+    });
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  function init(){
+    setTheme("system");
+    renderGallery();
+    renderSelf();
+    renderSessions();
+    renderSettings();
+    renderThemes();
+    renderMessages();
+
+    $$(".tab").forEach(t => {
+      t.addEventListener("click", () => go(t.dataset.tab));
+    });
+
+    // 图鉴
+    $("#btnNewCat").addEventListener("click", () => {
+      showForm("新建栏目", [
+        { key:"name", label:"栏目名称", type:"text", ph:"例如：观影 / 读书 / 健身" },
+        { key:"emoji", label:"封面图标", type:"text", value:"🗂️" },
+        { key:"cover", label:"封面色", type:"chips",
+          options:["墨绿","深红","靛蓝","紫","森绿","橙"], value:"墨绿" }
+      ], out => {
+        if (!out.name){ toast("请填写栏目名称"); return; }
+        const colors = { 墨绿:"#2F5D50", 深红:"#B3261E", 靛蓝:"#1F6FEB", 紫:"#7B3FA0", 森绿:"#2E8B57", 橙:"#E07A1F" };
+        categories.push({
+          id:"c" + Date.now(), name:out.name, emoji:out.emoji || "🗂️",
+          cover:"linear-gradient(135deg," + (colors[out.cover] || "#2F5D50") + ",#1c1c1c)",
+          fields:[
+            { id:"n" + nid(), name:"标题", type:"text" },
+            { id:"n" + nid(), name:"数值", type:"number", unit:"分" },
+            { id:"n" + nid(), name:"品质", type:"quality", options:["神作","经典","一般","避雷"] }
+          ],
+          records:[]
+        });
+        renderGallery(); toast("已创建栏目，去「字段配置」调整字段");
+      });
+    });
+
+    $("#detailBack").addEventListener("click", () => { go("gallery"); renderGallery(); });
+    $("#detailSelf").addEventListener("click", () => go("self"));
+    $("#detailFields").addEventListener("click", () => openPage("fields"));
+    $("#detailMore").addEventListener("click", () =>
+      showActions("更多", [
+        { label:"让 AI 分析", fn:() => openChat(2) },
+        { label:"导出 Word", fn:() => toast("已导出 Word（原型演示）") },
+        { label:"导出 PDF", fn:() => toast("已导出 PDF（原型演示）") }
+      ])
+    );
+    $$(".tabs button").forEach(b => b.addEventListener("click", () => setDetailTab(b.dataset.dtab)));
+    $("#fabRecord").addEventListener("click", () => {
+      if (!state.categoryId) return;
+      openPage("record");
+    });
+
+    // AI
+    $("#aiModels").addEventListener("click", () => openPage("models"));
+    $("#btnNewChat").addEventListener("click", () => {
+      const lm = loadedModel();
+      if (!lm){
+        toast("请先在「本地模型管理」中加载模型");
+        openPage("models");
+        return;
+      }
+      const id = nid();
+      sessions.unshift({ id, title:"本地对话", model:lm.name, time:"刚刚" });
+      renderSessions();
+      state.messages = [
+        { role:"bot", think:"新会话，模型 " + lm.name + " 已加载，可以离线回答。",
+          text:"新对话已创建，当前使用 " + lm.name + "（本地）。可以问我图鉴数据，或者随便聊聊。" }
+      ];
+      openChat(id);
+    });
+    $("#chatBack").addEventListener("click", () => { go("ai"); renderSessions(); });
+    $("#thinkChip").addEventListener("click", () => {
+      state.thinkingEnabled = !state.thinkingEnabled;
+      $("#thinkChip").textContent = state.thinkingEnabled ? "☑ 思考模式" : "☐ 直接回答";
+      $("#thinkChip").classList.toggle("off", !state.thinkingEnabled);
+      renderMessages();
+    });
+    $("#btnSend").addEventListener("click", sendMessage);
+    $("#chatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendMessage(); });
+    $("#btnAttach").addEventListener("click", () => showActions("添加附件", [
+      { label:"选择图片", fn:() => toast("已添加 1 张图片") },
+      { label:"选择文件", fn:() => toast("已添加 1 个文件") }
+    ]));
+
+    // 会话列表菜单在 renderSessions 中按需绑定
+    // 设置
+    $("#themeBack").addEventListener("click", () => go("settings"));
+    $("#dynSwitch").addEventListener("click", () => {
+      state.settings.dynamicColor = !state.settings.dynamicColor;
+      $("#dynSwitch").classList.toggle("on", state.settings.dynamicColor);
+      toast(state.settings.dynamicColor ? "已开启动态取色" : "已关闭动态取色");
+    });
+
+    // 弹层
+    $("#formCancel").addEventListener("click", closeForm);
+    $("#formSave").addEventListener("click", () => {
+      const collect = formSubmit, cb = formOnSave;
+      if (!collect) return;
+      const out = collect();
+      const keep = cb && cb(out) === false;
+      if (keep) return;
+      closeForm();
+    });
+    $("#actionMask").addEventListener("click", e => { if (e.target.id === "actionMask") $("#actionMask").classList.remove("show"); });
+    $("#formMask").addEventListener("click", e => { if (e.target.id === "formMask") closeForm(); });
+
+    window.addEventListener("resize", () => {
+      if (state.currentView === "galleryDetail" && state.detailTab === "stats"){
+        const c = categories.find(x => x.id === state.categoryId);
+        if (c) renderDetailStats(c);
+      }
+    });
+  }
+
+  function pad(n){ return n < 10 ? "0" + n : String(n); }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body>
+</html>

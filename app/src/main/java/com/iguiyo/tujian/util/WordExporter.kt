@@ -7,7 +7,11 @@ import androidx.core.content.FileProvider
 import com.iguiyo.tujian.data.db.entity.CategoryRecord
 import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** 统一导出目录：公共 Documents/图鉴导出，用户在文件管理器里可直接看到 */
 object ExportDirProvider {
@@ -21,12 +25,17 @@ object ExportDirProvider {
 }
 
 /**
- * 导出打卡记录为 HTML 文件（Microsoft Word / WPS 可完美打开）。
- * 零依赖：纯手写 HTML + UTF-8 BOM，解决中文乱码。
+ * 导出为真正的 Word 文档（.docx，OOXML）。
+ * 零依赖：用 java.util.zip 手工写入最小 OOXML 包，
+ * Word / WPS / Google Docs 都能正常打开并保留表格样式。
  */
 object WordExporter {
 
     private const val AUTHORITY_SUFFIX = ".fileprovider"
+
+    // 文档正文可用宽度（A4 纸张，左右各 1440 twips 页边距）
+    private const val A4_WIDTH_TWIPS = 11906
+    private const val A4_HEIGHT_TWIPS = 16838
 
     fun export(context: Context, plan: PlanGoal, records: List<PlanCheckIn>): File {
         val header = listOf("日期", "数值", "单位", "备注")
@@ -39,12 +48,9 @@ object WordExporter {
             )
         }
         val title = "${plan.icon} ${plan.name} 打卡记录"
-        val html = buildHtml(title, header, rows)
-
-        val exportDir = ExportDirProvider.get(context)
         val safeName = plan.name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
-        val file = File(exportDir, "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.html")
-        file.writeText(html, Charsets.UTF_8)
+        val file = File(ExportDirProvider.get(context), "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.docx")
+        writeDocx(file, buildDocument(title, header, rows, intArrayOf(2000, 1500, 1000, 4526)))
         return file
     }
 
@@ -65,12 +71,9 @@ object WordExporter {
             )
         }
         val title = "图鉴 · $categoryName · 记录"
-        val html = buildHtml(title, header, rows)
-
-        val exportDir = ExportDirProvider.get(context)
         val safeName = categoryName.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
-        val file = File(exportDir, "gallery_${System.currentTimeMillis()}_${safeName}.html")
-        file.writeText(html, Charsets.UTF_8)
+        val file = File(ExportDirProvider.get(context), "gallery_${System.currentTimeMillis()}_${safeName}.docx")
+        writeDocx(file, buildDocument(title, header, rows, intArrayOf(1600, 2600, 1300, 1100, 2426)))
         return file
     }
 
@@ -80,7 +83,7 @@ object WordExporter {
             val authority = context.packageName + AUTHORITY_SUFFIX
             val uri = FileProvider.getUriForFile(context, authority, file)
             val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/html"
+                type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -88,40 +91,128 @@ object WordExporter {
         }.onFailure { android.widget.Toast.makeText(context, "导出失败：${it.message}", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
-    private fun buildHtml(title: String, header: List<String>, rows: List<List<String>>): String {
+    // ==================== OOXML 组装 ====================
+
+    private fun buildDocument(
+        title: String,
+        header: List<String>,
+        rows: List<List<String>>,
+        columnWidths: IntArray
+    ): String {
         val sb = StringBuilder()
-        // UTF-8 BOM
-        sb.append('\uFEFF')
-        sb.append("<!-- 可用 Microsoft Word / WPS 打开此文件 -->\n")
-        sb.append("<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n")
-        sb.append("<meta charset=\"UTF-8\">\n")
-        sb.append("<title>${escapeHtml(title)}</title>\n")
-        sb.append("</head>\n<body style=\"font-family: 'Microsoft YaHei', sans-serif; padding: 24px;\">\n")
-        sb.append("<h2 style=\"color:#4A2E7A;\">${escapeHtml(title)}</h2>\n")
-        sb.append("<p style=\"color:#666;\">共 ${rows.size} 条记录 · 生成时间 ${escapeHtml(DateUtils.formatDateTime(System.currentTimeMillis()))}</p>\n")
-        sb.append(
-            "<table border=\"1\" cellpadding=\"6\" cellspacing=\"0\" " +
-                "style=\"border-collapse:collapse;font-family:sans-serif;min-width:480px;\">\n"
-        )
-        sb.append("<thead><tr style=\"background:#6B3FA0;color:#FFFFFF;\">")
-        header.forEach { h -> sb.append("<th>${escapeHtml(h)}</th>") }
-        sb.append("</tr></thead>\n<tbody>\n")
-        rows.forEachIndexed { idx, row ->
-            val bg = if (idx % 2 == 0) "#FFFFFF" else "#F5F0FA"
-            sb.append("<tr style=\"background:$bg;\">")
-            row.forEach { cell -> sb.append("<td>${escapeHtml(cell)}</td>") }
-            sb.append("</tr>\n")
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+        sb.append("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">")
+        sb.append("<w:body>")
+
+        // 标题
+        sb.append(paragraph(run(title, bold = true, color = "4A2E7A", sizeHalf = 36)))
+        // 副标题
+        val subtitle = "共 ${rows.size} 条记录 · 生成时间 ${DateUtils.formatDateTime(System.currentTimeMillis())}"
+        sb.append(paragraph(run(subtitle, bold = false, color = "666666", sizeHalf = 20)))
+
+        // 表格
+        sb.append("<w:tbl>")
+        sb.append("<w:tblPr>")
+        sb.append("<w:tblW w:w=\"0\" w:type=\"auto\"/>")
+        sb.append("<w:tblBorders>")
+        listOf("top", "left", "bottom", "right", "insideH", "insideV").forEach { edge ->
+            sb.append("<w:$edge w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"AAAAAA\"/>")
         }
-        sb.append("</tbody>\n</table>\n</body>\n</html>")
+        sb.append("</w:tblBorders>")
+        sb.append("</w:tblPr>")
+
+        // 列宽
+        sb.append("<w:tblGrid>")
+        columnWidths.forEach { w -> sb.append("<w:gridCol w:w=\"$w\"/>") }
+        sb.append("</w:tblGrid>")
+
+        // 表头
+        sb.append("<w:tr><w:trPr><w:tblHeader/></w:trPr>")
+        header.forEachIndexed { i, h ->
+            sb.append(cell(h, columnWidths[i], bold = true, color = "FFFFFF", fill = "6B3FA0"))
+        }
+        sb.append("</w:tr>")
+
+        // 数据行
+        rows.forEachIndexed { idx, row ->
+            val fill = if (idx % 2 == 1) "F5F0FA" else null
+            sb.append("<w:tr>")
+            row.forEachIndexed { i, value ->
+                sb.append(cell(value, columnWidths[i], bold = false, color = null, fill = fill))
+            }
+            sb.append("</w:tr>")
+        }
+        sb.append("</w:tbl>")
+
+        // 页面设置（A4 + 页边距）
+        sb.append("<w:sectPr>")
+        sb.append("<w:pgSz w:w=\"$A4_WIDTH_TWIPS\" w:h=\"$A4_HEIGHT_TWIPS\"/>")
+        sb.append("<w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/>")
+        sb.append("</w:sectPr>")
+
+        sb.append("</w:body></w:document>")
         return sb.toString()
     }
 
-    private fun escapeHtml(s: String): String = s
+    private fun cell(text: String, width: Int, bold: Boolean, color: String?, fill: String?): String {
+        val shd = if (fill != null) "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"$fill\"/>" else ""
+        return "<w:tc><w:tcPr><w:tcW w:w=\"$width\" w:type=\"dxa\"/>$shd</w:tcPr>" +
+                paragraph(run(text, bold, color, sizeHalf = null)) +
+                "</w:tc>"
+    }
+
+    private fun paragraph(runs: String): String = "<w:p>$runs</w:p>"
+
+    /** 生成一个或多个 run；换行用 <w:br/> 表示 */
+    private fun run(text: String, bold: Boolean, color: String?, sizeHalf: Int?): String {
+        val parts = text.split('\n')
+        val sb = StringBuilder()
+        parts.forEachIndexed { i, part ->
+            if (i > 0) sb.append("<w:r><w:br/></w:r>")
+            sb.append("<w:r><w:rPr>")
+            if (bold) sb.append("<w:b/><w:bCs/>")
+            if (color != null) sb.append("<w:color w:val=\"$color\"/>")
+            if (sizeHalf != null) sb.append("<w:sz w:val=\"$sizeHalf\"/><w:szCs w:val=\"$sizeHalf\"/>")
+            sb.append("</w:rPr>")
+            sb.append("<w:t xml:space=\"preserve\">${escapeXml(part)}</w:t>")
+            sb.append("</w:r>")
+        }
+        return sb.toString()
+    }
+
+    private fun escapeXml(s: String): String = s
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
-        .replace("\n", "<br/>")
+        .replace("'", "&apos;")
+
+    private fun writeDocx(file: File, documentXml: String) {
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(file))).use { zip ->
+            fun put(name: String, content: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            put("[Content_Types].xml", CONTENT_TYPES)
+            put("_rels/.rels", RELS)
+            put("word/document.xml", documentXml)
+        }
+    }
+
+    private const val CONTENT_TYPES =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+            "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+            "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+            "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
+            "</Types>"
+
+    private const val RELS =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>" +
+            "</Relationships>"
 
     private fun formatValue(v: Double): String =
         if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()

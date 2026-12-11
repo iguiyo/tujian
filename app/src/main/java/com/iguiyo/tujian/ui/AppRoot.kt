@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -39,6 +40,7 @@ import com.iguiyo.tujian.ui.self.*
 import com.iguiyo.tujian.ui.profile.AboutScreen
 import com.iguiyo.tujian.ui.profile.AiSettingsScreen
 import com.iguiyo.tujian.ui.profile.BackupScreen
+import com.iguiyo.tujian.ui.profile.ExportFilesScreen
 import com.iguiyo.tujian.ui.profile.MediaSettingsScreen
 import com.iguiyo.tujian.ui.profile.SettingsScreen
 import com.iguiyo.tujian.ui.profile.StorageCleanScreen
@@ -46,6 +48,15 @@ import com.iguiyo.tujian.ui.profile.ThemeScreen
 import com.iguiyo.tujian.ui.theme.TujianTheme
 
 private data class TabItem(val route: String, val label: String, val icon: ImageVector)
+
+/** 统一切换到底部 Tab 路由，保证与底栏点击一致，避免返回栈错乱 */
+fun NavHostController.navigateToTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
 
 private val tabs = listOf(
     TabItem(Routes.GALLERY, "图鉴", Icons.Filled.Home),
@@ -99,7 +110,9 @@ fun AppRoot() {
                 composable(Routes.SETTINGS) { SettingsScreen(navController) }
 
                 // self 二级模块
-                composable(Routes.SELF_PLAN) { PlanScreen(navController) }
+                composable(Routes.SELF_PLAN) {
+                    PlanScreen(navController, onBack = { navController.popBackStack() })
+                }
                 composable(Routes.SELF_FITNESS) { FitnessScreen(navController) }
                 composable(Routes.SELF_DIET) { DietScreen(navController) }
                 composable(Routes.SELF_DEV) { DevScreen(navController) }
@@ -178,6 +191,9 @@ fun AppRoot() {
                 }
                 composable(Routes.STORAGE_CLEAN) {
                     StorageCleanScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.EXPORT_FILES) {
+                    ExportFilesScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.BACKUP) {
                     BackupScreen(onBack = { navController.popBackStack() })
