@@ -346,7 +346,7 @@
       <header class="topbar">
         <button class="icon-btn" id="chatBack">‹</button>
         <div class="title-col">
-          <h1>本地对话 <span class="badge-local">本地</span></h1>
+          <h1><span id="chatTitle">本地对话</span> <span class="badge-local">本地</span></h1>
           <p class="sysline">💾 3.2GB/8GB · 🌡️ 42°C · 本地·8核</p>
         </div>
       </header>
@@ -505,6 +505,18 @@
     { id:"wake", module:"plan",    icon:"⏰", name:"早起",     target:1, unit:"次",  value:0 },
     { id:"code", module:"dev",     icon:"💻", name:"提交代码", target:1, unit:"次",  value:0 }
   ];
+  // 历史打卡（近 14 天）——用于「近 14 天」趋势图，避免曲线是假数据
+  function daysAgoISO(n){
+    const d = new Date(Date.now() - n * 86400000);
+    return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
+  }
+  plans.forEach((p, idx) => {
+    p.log = {};
+    for (let n = 1; n <= 13; n++){
+      if ((n + idx) % 3 === 0) continue;
+      p.log[daysAgoISO(n)] = Math.min(p.target, 1 + ((n + idx) % 2));
+    }
+  });
 
   // self 各模块数据
   const selfData = {
@@ -527,19 +539,29 @@
     ],
     media:{ inspiration:[ { id:nid(), title:"为什么我卸载了所有云笔记", type:"视频", note:"对比本地存储" } ],
             videos:[ { id:nid(), title:"图鉴 App 演示", play:12800, like:420, fav:180, comment:63 } ],
-            income:[ { id:nid(), name:"B 站创作激励", amount:326.5 } ] },
+            income:[ { id:nid(), date:daysAgoISO(1), name:"B 站创作激励", amount:326.5 } ] },
     consult:{ clients:[ { id:nid(), name:"张先生", contact:"微信", status:"进行中" } ],
               projects:[ { id:nid(), name:"小程序改版", client:"张先生", status:"进行中" } ],
-              income:[ { id:nid(), name:"小程序改版一期", amount:8000, received:true } ] },
+              income:[ { id:nid(), date:daysAgoISO(2), name:"小程序改版一期", amount:8000, received:true } ] },
     games:[
       { id:nid(), emoji:"🎮", name:"塞尔达传说",
         logs:[ { id:nid(), date:"2026-12-11", mins:45, note:"打完水之神殿" }, { id:nid(), date:"2026-12-09", mins:70, note:"" } ] }
     ]
   };
 
+  // 每个会话独立保存消息（与 APK 的 ChatSession 一致）
   const sessions = [
-    { id:1, title:"本地对话", model:"Qwen3 1.7B", time:"12-11 14:02" },
-    { id:2, title:"图鉴收藏分析", model:"Qwen3 1.7B", time:"12-10 21:30" }
+    { id:1, title:"本地对话", model:"Qwen3 1.7B", time:"12-11 14:02", messages:[
+        { role:"bot",
+          think:"用户在使用本地模型。图鉴内置 llama.cpp，模型已加载，可以完全离线对话。回答时说明离线与隐私即可。",
+          text:"图鉴内置 llama.cpp 推理引擎。你只要在「本地模型管理」里下载或导入一个 GGUF 模型，之后即使开飞行模式也能正常对话，数据不会离开本机。" }
+      ] },
+    { id:2, title:"图鉴收藏分析", model:"Qwen3 1.7B", time:"12-10 21:30", messages:[
+        { role:"user", text:"帮我看看我的图鉴收藏情况" },
+        { role:"bot",
+          think:"用户要图鉴统计。按栏目聚合记录数，说明解锁进度与最活跃栏目。",
+          text:"你目前有 4 个栏目、共 8 条记录，观影是最活跃的栏目。需要我按栏目把记录数和最近一条内容列出来吗？" }
+      ] }
   ];
 
   // 本地模型（对应「本地模型管理」）
@@ -574,10 +596,13 @@
     settings:{ cropRatio:"3:4", muteVideo:true, dynamicColor:false,
       ctx:2048, maxTok:256, temp:0.5, topP:0.85, topK:40, penalty:1.1 },
     backups:[ { id:1, name:"tujian-backup-1211.zip", size:"2.4 MB", time:"12-11 09:12" } ],
-    messages:[
-      { role:"bot", think:"用户在使用本地模型。图鉴内置 llama.cpp，模型已加载，可以完全离线对话。回答时说明离线与隐私即可。",
-        text:"图鉴内置 llama.cpp 推理引擎。你只要在「本地模型管理」里下载或导入一个 GGUF 模型，之后即使开飞行模式也能正常对话，数据不会离开本机。" }
-    ]
+    // 导出文件（对应 Documents/图鉴导出 目录）
+    exports:[
+      { id:1, name:"plan_run_" + daysAgoISO(0).replace(/-/g,"") + "_跑步.docx", size:"12.4 KB", time:"12-11 08:41" },
+      { id:2, name:"gallery_" + daysAgoISO(1).replace(/-/g,"") + "_观影.pdf", size:"28.6 KB", time:"12-10 21:15" }
+    ],
+    chatId:1,
+    showArchived:false
   };
 
 
@@ -749,7 +774,12 @@
       { label:"在 self 查看收集统计", fn:() => go("self") },
       { label:"上移", fn:() => moveCat(id, -1) },
       { label:"下移", fn:() => moveCat(id, 1) },
-      { label:"删除", danger:true, fn:() => { const i = categories.indexOf(c); categories.splice(i,1); renderGallery(); toast("已删除栏目"); } }
+      { label:"删除", danger:true, fn:() => confirmBox("删除栏目",
+          "「" + c.name + "」下的 " + c.records.length + " 条记录也会一起删除，且无法恢复。", () => {
+            const i = categories.indexOf(c);
+            if (i >= 0) categories.splice(i, 1);
+            renderGallery(); renderSelf(); toast("已删除栏目");
+          }) }
     ]);
   }
   function moveCat(id, dir){
@@ -838,9 +868,12 @@
     $$("#detailRecords .del").forEach(btn => {
       btn.addEventListener("click", () => {
         const rid = Number(btn.dataset.delrec);
-        c.records = c.records.filter(r => r.id !== rid);
-        renderDetailRecords(c); renderDetailStats(c); renderGallery();
-        toast("已删除记录");
+        const rec = c.records.find(r => r.id === rid);
+        confirmBox("删除记录", "「" + (rec ? recordTitle(c, rec) : "该记录") + "」删除后无法恢复。", () => {
+          c.records = c.records.filter(r => r.id !== rid);
+          renderDetailRecords(c); renderDetailStats(c); renderGallery(); renderSelf();
+          toast("已删除记录");
+        });
       });
     });
   }
@@ -962,10 +995,11 @@
 
     // 图鉴收集
     const totalRecords = categories.reduce((s,c) => s + c.records.length, 0);
+    const galToday = categories.reduce((s,c) => s + c.records.filter(r => r.date === todayISO()).length, 0);
     const unlocked = categories.filter(c => c.records.length > 0).length;
     $("#collectCard").innerHTML =
       `<h3>🏠 图鉴收集</h3>
-       <div class="collect-head"><span class="unlock">已解锁 ${unlocked}/${categories.length} 个栏目</span><span class="total">共 ${totalRecords} 条 · 今日 +3</span></div>
+       <div class="collect-head"><span class="unlock">已解锁 ${unlocked}/${categories.length} 个栏目</span><span class="total">共 ${totalRecords} 条 · 今日 +${galToday}</span></div>
        <div class="bar"><i style="width:${categories.length ? unlocked/categories.length*100 : 0}%"></i></div>
        ${categories.map(c => {
           const lv = levelOf(c.records.length);
@@ -986,7 +1020,6 @@
     const fitToday = selfData.fitness.filter(x => x.date === t);
     const dietToday = selfData.diet.filter(x => x.date === t);
     const devActive = selfData.dev.filter(x => x.status === "进行中").length;
-    const galToday = categories.reduce((s, c) => s + c.records.filter(r => r.date === t).length, 0);
     $("#todayCard").innerHTML =
       `<h3>📊 今日记录</h3>
        <div class="today-line">
@@ -1269,7 +1302,7 @@
     const m = modules.find(x => x.key === p.module) || modules[0];
     const done = p.value >= p.target;
     const labels = last14().map(mdLabel);
-    const values = last14().map((iso, i) => iso === todayISO() ? p.value : (i % 5 === 0 ? 1 : 0));
+    const values = last14().map(iso => planValueOn(p, iso));
     const html = `
       <div class="stat-grid">
         <div class="stat-box"><b>${fmt(p.value)}</b><span>今日</span></div>
@@ -1307,6 +1340,122 @@
     };
   };
 
+
+  /* ---------- 计划列表（对应 APK PlanScreen） ---------- */
+  function planAchieved(p){ return p.value >= p.target; }
+  function planValueOn(p, iso){
+    if (iso === todayISO()) return p.value;
+    return (p.log && p.log[iso]) || 0;
+  }
+  function planStreak(p){
+    let n = 0;
+    for (let i = 0; i < 90; i++){
+      const iso = daysAgoISO(i);
+      if (planValueOn(p, iso) >= p.target) n++;
+      else if (i > 0) break;
+    }
+    return n;
+  }
+
+  PAGES["mod-plan"] = function(){
+    const active = plans.filter(p => !p.archived);
+    const archived = plans.filter(p => p.archived);
+    const doneCount = active.filter(planAchieved).length;
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${active.length}</b><span>活跃计划</span></div>
+        <div class="stat-box"><b>${doneCount}/${active.length}</b><span>今日达标</span></div>
+        <div class="stat-box"><b>${archived.length}</b><span>已归档</span></div>
+      </div>`;
+    if (plans.length === 0)
+      html += `<div class="empty-sm">还没有计划<br>新建一个目标，开始每日打卡</div>`;
+    else if (active.length === 0)
+      html += `<div class="empty-sm">活跃计划都已归档<br>点右下角新建一个</div>`;
+    active.forEach(p => { html += planRowHtml(p); });
+    if (archived.length){
+      html += `<div class="mini-title">已归档 · ${archived.length}<button id="toggleArchived">${state.showArchived ? "收起" : "展开"}</button></div>`;
+      if (state.showArchived) archived.forEach(p => { html += planRowHtml(p); });
+    }
+    return {
+      title:"📋 计划", fab:"＋ 新建计划", back:"self",
+      html,
+      onFab: () => editPlan(null),
+      bind(){
+        $$("#pageBody [data-planrow]").forEach(el => el.addEventListener("click", e => {
+          if (e.target.closest("[data-pcheck]") || e.target.closest("[data-pmore]")) return;
+          openPage("planDetail", el.dataset.planrow);
+        }));
+        $$("#pageBody [data-pcheck]").forEach(b => b.addEventListener("click", e => {
+          e.stopPropagation();
+          const p = plans.find(x => x.id === b.dataset.pcheck);
+          if (!p) return;
+          if (planAchieved(p)){ toast("今日已打卡"); return; }
+          p.value = Math.min(p.value + 1, p.target);
+          rerender(); renderSelf();
+          toast(planAchieved(p) ? "今日打卡成功 ✓" : "打卡成功 +1");
+        }));
+        $$("#pageBody [data-pmore]").forEach(b => b.addEventListener("click", e => {
+          e.stopPropagation();
+          const p = plans.find(x => x.id === b.dataset.pmore);
+          if (!p) return;
+          showActions(p.name, [
+            { label:"编辑计划", fn:() => editPlan(p) },
+            { label:p.archived ? "取消归档" : "归档", fn:() => {
+                p.archived = !p.archived;
+                rerender(); renderSelf();
+                toast(p.archived ? "已归档" : "已取消归档");
+              } },
+            { label:"删除", danger:true, fn:() => confirmBox("删除计划",
+                "「" + p.name + "」的全部打卡记录都会被删除，且无法恢复。", () => {
+                  const i = plans.indexOf(p);
+                  if (i >= 0) plans.splice(i, 1);
+                  rerender(); renderSelf(); toast("已删除计划");
+                }) }
+          ]);
+        }));
+        const tg = $("#toggleArchived");
+        if (tg) tg.addEventListener("click", () => { state.showArchived = !state.showArchived; rerender(); });
+      }
+    };
+  };
+
+  function planRowHtml(p){
+    const done = planAchieved(p);
+    const streak = planStreak(p);
+    return `<div class="li" data-planrow="${p.id}">
+      <span class="em">${p.icon}</span>
+      <div class="lt"><b>${esc(p.name)}${p.archived ? ` <span class="tag">已归档</span>` : ""}</b>
+        <span>今日 ${fmt(p.value)}/${fmt(p.target)}${p.unit}${streak > 1 ? " · 连续 " + streak + " 天" : ""}</span></div>
+      ${p.archived ? "" : (done
+        ? `<span class="ok" data-pcheck="${p.id}">✓</span>`
+        : `<button class="pick" data-pcheck="${p.id}">＋</button>`)}
+      <button class="del" data-pmore="${p.id}" style="color:var(--muted)">⋮</button>
+    </div>`;
+  }
+
+  function editPlan(p){
+    showForm(p ? "编辑计划" : "新建计划", [
+      { key:"name", label:"计划名称", type:"text", value:p ? p.name : "", ph:"例如：跑步" },
+      { key:"icon", label:"图标", type:"text", value:p ? p.icon : "🎯" },
+      { key:"module", label:"所属模块", type:"chips", options:modules.map(m => m.name),
+        value:p ? (modules.find(m => m.key === p.module) || modules[0]).name : modules[0].name },
+      { key:"target", label:"每日目标值", type:"number", value:p ? String(p.target) : "1" },
+      { key:"unit", label:"单位", type:"text", value:p ? p.unit : "次" }
+    ], out => {
+      if (!out.name){ toast("请填写计划名称"); return; }
+      const mod = modules.find(m => m.name === out.module) || modules[0];
+      const target = Number(out.target) || 1;
+      if (p){
+        p.name = out.name; p.icon = out.icon || "🎯";
+        p.module = mod.key; p.target = target; p.unit = out.unit || "次";
+        toast("已保存计划");
+      } else {
+        plans.push({ id:"p" + nid(), module:mod.key, icon:out.icon || "🎯", name:out.name,
+          target, unit:out.unit || "次", value:0, archived:false, log:{} });
+        toast("已创建计划");
+      }
+      rerender(); renderSelf();
+    });
+  }
 
   /* ---------- self 模块二级页 ---------- */
   function weekStart(){
@@ -1500,22 +1649,58 @@
     });
   }
 
+  function currentSession(){
+    return sessions.find(s => s.id === state.chatId) || sessions[0] || null;
+  }
+
   function openChat(id){
+    state.chatId = id;
     go("chat");
+    const s = currentSession();
+    const titleEl = $("#chatTitle");
+    if (titleEl && s) titleEl.textContent = s.title;
     renderMessages();
     setTimeout(() => { const box = $("#chatBox"); if (box) box.scrollTop = box.scrollHeight; }, 30);
   }
 
   function renderMessages(){
     const box = $("#chatBox");
-    box.innerHTML = state.messages.map(m => {
+    const s = currentSession();
+    const list = s && Array.isArray(s.messages) ? s.messages : [];
+    const body = list.map(m => {
       if (m.role === "user") return `<div class="msg user">${esc(m.text)}</div>`;
       const think = (m.think && state.thinkingEnabled)
         ? `<details class="think"><summary>思考过程</summary><p>${esc(m.think)}</p></details>` : "";
       return `<div class="msg bot">${think}${esc(m.text).replace(/\n/g,"<br>")}</div>`;
     }).join("");
+    box.innerHTML = body || `<div class="empty" style="height:70%"><div class="big">💬</div>还没有消息<br>在下方输入开始对话</div>`;
     box.scrollTop = box.scrollHeight;
   }
+  /* 图鉴详情「让 AI 分析」：复用或新建一条分析会话 */
+  function analyzeCategory(c){
+    if (!c) return;
+    const lm = loadedModel();
+    if (!lm){ toast("请先在「本地模型管理」中加载模型"); openPage("models"); return; }
+    const title = "图鉴 · " + c.name + " 分析";
+    let s = sessions.find(x => x.title === title);
+    if (!s){
+      s = { id:nid(), title, model:lm.name, time:"刚刚", messages:[] };
+      sessions.unshift(s);
+      const num = c.fields.find(f => f.type === "number");
+      const total = num ? c.records.reduce((a, r) => a + (Number(r.values[num.id]) || 0), 0) : 0;
+      s.messages.push({ role:"user", text:"帮我分析一下「" + c.name + "」栏目的记录" });
+      s.messages.push({ role:"bot",
+        think:"用户要栏目分析。统计记录数与数值字段合计、均值，再给一条可执行建议。",
+        text: c.records.length === 0
+          ? "「" + c.name + "」目前还没有记录。先去「记一笔」添加一条，我再帮你统计趋势和分布。"
+          : "「" + c.name + "」共 " + c.records.length + " 条记录"
+            + (num ? "，" + num.name + " 合计 " + total + (num.unit || "") + "，均值 " + (total / c.records.length).toFixed(1) + (num.unit || "") : "")
+            + "。全部数据来自本机，这次分析没有联网。" });
+      renderSessions();
+    }
+    openChat(s.id);
+  }
+
   function esc(s){
     return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   }
@@ -1524,7 +1709,9 @@
     const input = $("#chatInput");
     const text = input.value.trim();
     if (!text) return;
-    state.messages.push({ role:"user", text });
+    const s = currentSession();
+    if (!s) return;
+    s.messages.push({ role:"user", text });
     input.value = "";
     renderMessages();
     setTimeout(() => {
@@ -1537,7 +1724,7 @@
           text:"如果模型支持思考模式，我会先把推理过程折叠在「思考过程」里；关掉「思考模式」后只显示最终回答。" }
       ];
       const r = replies[Math.floor(Math.random() * replies.length)];
-      state.messages.push({ role:"bot", think:r.think, text:r.text });
+      s.messages.push({ role:"bot", think:r.think, text:r.text });
       renderMessages();
     }, 600);
   }
@@ -1684,7 +1871,7 @@
       if (!md.income.length) html += `<div class="empty-sm">还没有收益记录，点右下角添加</div>`;
       md.income.forEach(x => {
         html += `<div class="li"><span class="em">💰</span>
-          <div class="lt"><b>${esc(x.name)}</b><span>入账 ${mdLabel(todayISO())}</span></div>
+          <div class="lt"><b>${esc(x.name)}</b><span>入账 ${mdLabel(x.date)}</span></div>
           <span class="num">¥${x.amount}</span>
           <button class="del" data-mdel="income:${x.id}">🗑</button></div>`;
       });
@@ -1735,7 +1922,7 @@
         { key:"amount", label:"金额", type:"number", unit:"元", value:"0" }
       ], out => {
         if (!out.name){ toast("请填写项目名称"); return; }
-        selfData.media.income.unshift({ id:nid(), name:out.name, amount:Number(out.amount) || 0 });
+        selfData.media.income.unshift({ id:nid(), date:todayISO(), name:out.name, amount:Number(out.amount) || 0 });
         rerender(); renderSelf(); toast("已添加收益");
       });
     }
@@ -1745,7 +1932,8 @@
   PAGES["mod-consult"] = function(){
     const c = selfData.consult;
     const tab = state.seg.consult;
-    const total = c.income.reduce((s, x) => s + x.amount, 0);
+    const monthPrefix = todayISO().slice(0, 7);
+    const total = c.income.filter(x => (x.date || "").slice(0, 7) === monthPrefix).reduce((s, x) => s + x.amount, 0);
     const unpaid = c.income.filter(x => !x.received).reduce((s, x) => s + x.amount, 0);
     let html = `<div class="stat-grid">
         <div class="stat-box"><b>¥${total}</b><span>本月收入</span></div>
@@ -1839,7 +2027,7 @@
         { key:"amount", label:"金额", type:"number", unit:"元", value:"0" }
       ], out => {
         if (!out.name){ toast("请填写收入名称"); return; }
-        selfData.consult.income.unshift({ id:nid(), name:out.name, amount:Number(out.amount) || 0, received:false });
+        selfData.consult.income.unshift({ id:nid(), date:todayISO(), name:out.name, amount:Number(out.amount) || 0, received:false });
         rerender(); renderSelf(); toast("已添加收入");
       });
     }
@@ -2049,12 +2237,54 @@
             picked.forEach(el => {
               if (el.dataset.adv === "gallery") categories.forEach(c => { c.records = []; });
               if (el.dataset.adv === "plan") plans.forEach(p => { p.value = 0; });
-              if (el.dataset.adv === "ai") state.messages = [];
+              if (el.dataset.adv === "ai") sessions.forEach(s => { s.messages = []; });
             });
             renderGallery(); renderSelf(); renderMessages(); rerender();
             toast("已清理所选数据");
           });
         });
+      }
+    };
+  };
+
+  /* 导出文件管理（对应 APK ExportFilesScreen） */
+  PAGES["set-export"] = function(){
+    const list = state.exports;
+    const totalKB = list.reduce((s, f) => s + (parseFloat(f.size) || 0), 0);
+    let html = `<div class="page-hint">导出文件保存在公共目录 Documents/图鉴导出，可直接用文件管理器或其它 App 打开。</div>
+      <div class="stat-grid">
+        <div class="stat-box"><b>${list.length}</b><span>文件数</span></div>
+        <div class="stat-box"><b>${totalKB.toFixed(1)} KB</b><span>总大小</span></div>
+        <div class="stat-box"><b>docx / PDF</b><span>格式</span></div>
+      </div>`;
+    if (list.length === 0)
+      html += `<div class="empty-sm">还没有导出文件<br>在图鉴详情「更多」里导出一次试试</div>`;
+    list.forEach(f => {
+      const ext = f.name.split(".").pop().toUpperCase();
+      html += `<div class="li" data-efile="${f.id}">
+        <span class="em">${ext === "PDF" ? "📄" : "📝"}</span>
+        <div class="lt"><b>${esc(f.name)}</b><span>${f.size} · ${f.time} · ${ext}</span></div>
+        <button class="del" data-efdel="${f.id}">🗑</button>
+      </div>`;
+    });
+    html += `<div class="page-hint" style="margin-top:12px">点击文件会用系统应用打开；删除后无法恢复。</div>`;
+    return {
+      title:"导出文件管理", back:"settings",
+      html,
+      bind(){
+        $$("#pageBody [data-efile]").forEach(el => el.addEventListener("click", e => {
+          if (e.target.dataset.efdel) return;
+          toast("原型演示：APK 中会用系统应用打开该文件");
+        }));
+        $$("#pageBody [data-efdel]").forEach(b => b.addEventListener("click", e => {
+          e.stopPropagation();
+          const f = state.exports.find(x => String(x.id) === b.dataset.efdel);
+          if (!f) return;
+          confirmBox("删除导出文件", "「" + f.name + "」将被永久删除。", () => {
+            state.exports = state.exports.filter(x => String(x.id) !== b.dataset.efdel);
+            rerender(); toast("已删除");
+          });
+        }));
       }
     };
   };
@@ -2120,7 +2350,7 @@
     const html = `<div style="text-align:center;padding:26px 0 18px">
         <div style="font-size:44px">🏠</div>
         <div style="font-size:22px;font-weight:800;margin-top:8px">图鉴</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:4px">v1.1.3(33) · 个人数据记录</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">v1.1.4(34) · 个人数据记录</div>
       </div>
       <div class="card">
         <div class="kv-row"><span>开源许可</span><b>Apache-2.0</b></div>
@@ -2142,7 +2372,7 @@
       ]},
       { title:"存储", rows:[
         { ic:"🧹", t:"缓存清理", s:"App 占用约 128 MB", page:"set-storage" },
-        { ic:"🗑️", t:"导出文件管理", s:"Word/PDF 导出位置", page:"set-storage" }
+        { ic:"📁", t:"导出文件管理", s:"Word/PDF 导出位置", page:"set-export" }
       ]},
       { title:"AI 设置", rows:[
         { ic:"🤖", t:"AI 参数配置", s:"温度/最大 token/top_p", page:"set-ai" },
@@ -2152,7 +2382,7 @@
         { ic:"🎨", t:"主题", s: themeList.find(x => x.id === state.themeId).label, go:"theme" }
       ]},
       { title:"", rows:[
-        { ic:"ℹ️", t:"关于 图鉴", s:"v1.1.3(33) · 个人数据记录", page:"set-about" }
+        { ic:"ℹ️", t:"关于 图鉴", s:"v1.1.4(34) · 个人数据记录", page:"set-about" }
       ]}
     ];
     $("#settingsBody").innerHTML = groups.map((g, gi) =>
@@ -2197,6 +2427,20 @@
   }
 
   /* ---------- 弹层 ---------- */
+  /** 二次确认弹层（对应 APK 的 ConfirmDialog） */
+  function confirmBox(title, msg, onOk){
+    const sheet = $("#actionSheet");
+    sheet.innerHTML = `<h3>${esc(title)}</h3>
+      <p style="margin:0 0 14px;font-size:12.5px;line-height:1.6;color:var(--muted)">${esc(msg)}</p>
+      <button class="act danger" data-cf="1">确认</button>
+      <button class="act" data-cf="0" style="text-align:center;color:var(--muted);margin-top:6px">取消</button>`;
+    $("#actionMask").classList.add("show");
+    $$("#actionSheet .act").forEach(btn => btn.addEventListener("click", () => {
+      $("#actionMask").classList.remove("show");
+      if (btn.dataset.cf === "1") onOk();
+    }));
+  }
+
   function showActions(title, actions){
     const sheet = $("#actionSheet");
     sheet.innerHTML = `<h3>${title}</h3>` +
@@ -2253,13 +2497,14 @@
     $("#detailBack").addEventListener("click", () => { go("gallery"); renderGallery(); });
     $("#detailSelf").addEventListener("click", () => go("self"));
     $("#detailFields").addEventListener("click", () => openPage("fields"));
-    $("#detailMore").addEventListener("click", () =>
+    $("#detailMore").addEventListener("click", () => {
+      const c = categories.find(x => x.id === state.categoryId);
       showActions("更多", [
-        { label:"让 AI 分析", fn:() => openChat(2) },
-        { label:"导出 Word", fn:() => toast("已导出 Word（原型演示）") },
-        { label:"导出 PDF", fn:() => toast("已导出 PDF（原型演示）") }
-      ])
-    );
+        { label:"让 AI 分析", fn:() => analyzeCategory(c) },
+        { label:"导出 Word", fn:() => toast("原型演示：APK 会导出 .docx 到 Documents/图鉴导出") },
+        { label:"导出 PDF", fn:() => toast("原型演示：APK 会导出 .pdf 到 Documents/图鉴导出") }
+      ]);
+    });
     $$(".tabs button").forEach(b => b.addEventListener("click", () => setDetailTab(b.dataset.dtab)));
     $("#fabRecord").addEventListener("click", () => {
       if (!state.categoryId) return;
@@ -2276,12 +2521,11 @@
         return;
       }
       const id = nid();
-      sessions.unshift({ id, title:"本地对话", model:lm.name, time:"刚刚" });
-      renderSessions();
-      state.messages = [
+      sessions.unshift({ id, title:"本地对话", model:lm.name, time:"刚刚", messages:[
         { role:"bot", think:"新会话，模型 " + lm.name + " 已加载，可以离线回答。",
           text:"新对话已创建，当前使用 " + lm.name + "（本地）。可以问我图鉴数据，或者随便聊聊。" }
-      ];
+      ] });
+      renderSessions();
       openChat(id);
     });
     $("#chatBack").addEventListener("click", () => { go("ai"); renderSessions(); });
