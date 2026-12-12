@@ -43,8 +43,10 @@ data class LocalModelInfo(
     val sourceUrl: String = "",
     val quantization: String = "",
     val paramSize: String = "",
-    /** 预留：多模态 mmproj 文件路径 */
+    /** 多模态 mmproj 文件路径（视觉投影器） */
     val mmprojPath: String? = null,
+    /** 视觉开关：关闭时保留 mmprojPath，重新打开无需再选一次文件 */
+    val visionEnabled: Boolean = true,
     val verified: Boolean = false,
     val importedAt: Long = System.currentTimeMillis()
 )

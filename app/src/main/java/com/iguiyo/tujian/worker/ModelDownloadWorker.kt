@@ -173,6 +173,8 @@ class ModelDownloadWorker(
                 AppGraph.modelRepository.setMmproj(modelId, target.absolutePath)
             }
         }.onFailure { e ->
+            // 暂停/取消不能被当成"mmproj 失败"，否则任务会被标成已完成且无法续传
+            if (e is CancellationException) throw e
             ModelDownloadManager.update(workName) {
                 it.copy(error = "mmproj 下载失败：${e.message}（主模型已完成，可在模型管理中手动指定 mmproj）")
             }

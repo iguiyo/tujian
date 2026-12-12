@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -261,98 +262,151 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                         contentPadding = PaddingValues(0.dp),
                         radius = 14.dp
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(model.displayName, fontWeight = FontWeight.SemiBold, color = styleTokens().title)
-                                    if (isLoaded) {
-                                        Spacer(Modifier.size(6.dp))
-                                        Text(
-                                            "运行中",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(model.displayName, fontWeight = FontWeight.SemiBold, color = styleTokens().title)
+                                        if (isLoaded) {
+                                            Spacer(Modifier.size(6.dp))
+                                            Text(
+                                                "运行中",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
-                                    if (!model.mmprojPath.isNullOrBlank()) {
-                                        Spacer(Modifier.size(6.dp))
-                                        Text(
-                                            "视觉",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary
-                                        )
+                                    Text(
+                                        listOfNotNull(
+                                            FileUtils.formatSize(model.sizeBytes),
+                                            model.paramSize.takeIf { it.isNotBlank() },
+                                            model.quantization.takeIf { it.isNotBlank() },
+                                            if (model.verified) "已校验" else "未校验"
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = styleTokens().body
+                                    )
+                                }
+                                Box {
+                                    IconButton(onClick = { menuOpen = true }) {
+                                        Icon(Icons.Filled.MoreVert, contentDescription = "更多")
                                     }
-                                }
-                                Text(
-                                    listOfNotNull(
-                                        FileUtils.formatSize(model.sizeBytes),
-                                        model.paramSize.takeIf { it.isNotBlank() },
-                                        model.quantization.takeIf { it.isNotBlank() },
-                                        if (model.verified) "已校验" else "未校验"
-                                    ).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = styleTokens().body
-                                )
-                            }
-                            Box {
-                                IconButton(onClick = { menuOpen = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "更多")
-                                }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    if (isLoaded) {
+                                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                        if (isLoaded) {
+                                            DropdownMenuItem(
+                                                text = { Text("卸载（释放内存）") },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    AppGraph.runtimeModelManager.unload()
+                                                }
+                                            )
+                                        } else {
+                                            DropdownMenuItem(
+                                                text = { Text("加载模型") },
+                                                onClick = { menuOpen = false; requestLoad(model) }
+                                            )
+                                        }
                                         DropdownMenuItem(
-                                            text = { Text("卸载（释放内存）") },
+                                            text = {
+                                                Text(
+                                                    if (model.mmprojPath.isNullOrBlank()) "指定 mmproj（视觉）"
+                                                    else "更换 mmproj 投影器"
+                                                )
+                                            },
                                             onClick = {
                                                 menuOpen = false
-                                                AppGraph.runtimeModelManager.unload()
+                                                mmprojTarget = model
+                                                mmprojLauncher.launch(arrayOf("*/*"))
                                             }
                                         )
-                                    } else {
                                         DropdownMenuItem(
-                                            text = { Text("加载模型") },
-                                            onClick = { menuOpen = false; requestLoad(model) }
+                                            text = { Text("校验 SHA-256") },
+                                            onClick = {
+                                                menuOpen = false
+                                                scope.launch {
+                                                    val hash = withContext(Dispatchers.IO) {
+                                                        AppGraph.modelRepository.sha256(File(model.filePath))
+                                                    }
+                                                    hashResult = when {
+                                                        hash == null -> "无法读取模型文件"
+                                                        model.sha256.isNullOrBlank() -> "实际 SHA-256：\n$hash\n\n（当前记录没有预期哈希）"
+                                                        hash.equals(model.sha256, true) -> "校验通过 ✅"
+                                                        else -> "校验失败 ❌\n实际：$hash\n预期：${model.sha256}"
+                                                    }
+                                                    if (hash != null && hash.equals(model.sha256, true)) {
+                                                        AppGraph.modelRepository.setVerified(model.id, true)
+                                                    }
+                                                }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("删除模型文件", color = MaterialTheme.colorScheme.error) },
+                                            onClick = { menuOpen = false; deleteTarget = model }
                                         )
                                     }
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (model.mmprojPath.isNullOrBlank()) "指定 mmproj（视觉）"
-                                                else "更换 mmproj"
-                                            )
+                                }
+                            }
+
+                            // 视觉（mmproj）开关：关闭只记状态、保留已下载的投影器路径，
+                            // 再次打开直接恢复，不用去文件选择器里找私有目录（那里也看不到）
+                            val hasMmproj = !model.mmprojPath.isNullOrBlank()
+                            val visionOn = hasMmproj && model.visionEnabled
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "视觉（mmproj）",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = styleTokens().title
+                                    )
+                                    Text(
+                                        when {
+                                            visionOn -> "已启用 · " + File(model.mmprojPath.orEmpty()).name
+                                            hasMmproj -> "已关闭 · 投影器已就绪，打开即可恢复"
+                                            else -> "未启用：仅文本对话，无法看图"
                                         },
-                                        onClick = {
-                                            menuOpen = false
-                                            mmprojTarget = model
-                                            mmprojLauncher.launch(arrayOf("*/*"))
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("校验 SHA-256") },
-                                        onClick = {
-                                            menuOpen = false
-                                            scope.launch {
-                                                val hash = withContext(Dispatchers.IO) {
-                                                    AppGraph.modelRepository.sha256(File(model.filePath))
-                                                }
-                                                hashResult = when {
-                                                    hash == null -> "无法读取模型文件"
-                                                    model.sha256.isNullOrBlank() -> "实际 SHA-256：\n$hash\n\n（当前记录没有预期哈希）"
-                                                    hash.equals(model.sha256, true) -> "校验通过 ✅"
-                                                    else -> "校验失败 ❌\n实际：$hash\n预期：${model.sha256}"
-                                                }
-                                                if (hash != null && hash.equals(model.sha256, true)) {
-                                                    AppGraph.modelRepository.setVerified(model.id, true)
-                                                }
-                                            }
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("删除模型文件", color = MaterialTheme.colorScheme.error) },
-                                        onClick = { menuOpen = false; deleteTarget = model }
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (visionOn) MaterialTheme.colorScheme.tertiary else styleTokens().body
                                     )
                                 }
+                                Switch(
+                                    checked = visionOn,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            if (hasMmproj) {
+                                                // 已下载过投影器：直接恢复，不再弹文件选择器
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        AppGraph.modelRepository.setVisionEnabled(model.id, true)
+                                                    }
+                                                    context.toast(
+                                                        if (isLoaded) "已开启视觉，重新加载模型后生效"
+                                                        else "已开启视觉"
+                                                    )
+                                                }
+                                            } else {
+                                                mmprojTarget = model
+                                                mmprojLauncher.launch(arrayOf("*/*"))
+                                            }
+                                        } else {
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    AppGraph.modelRepository.setVisionEnabled(model.id, false)
+                                                }
+                                                context.toast(
+                                                    if (isLoaded) "已关闭视觉，重新加载模型后生效"
+                                                    else "已关闭视觉"
+                                                )
+                                            }
+                                        }
+                                    }
+                                )
                             }
                         }
                     }

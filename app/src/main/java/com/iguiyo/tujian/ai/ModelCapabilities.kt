@@ -19,9 +19,9 @@ data class ModelCapabilities(
         get() = supportsVision || supportsAudioInput
 
     companion object {
-        /** 本地 GGUF：有 mmproj = vision；纯文本模型按参数量分层 */
+        /** 本地 GGUF：有 mmproj 且视觉开关打开 = vision；纯文本模型按参数量分层 */
         fun forLocal(model: LocalModelInfo): ModelCapabilities {
-            val hasVision = !model.mmprojPath.isNullOrBlank()
+            val hasVision = !model.mmprojPath.isNullOrBlank() && model.visionEnabled
             // 本地参数量越大支持越长上下文
             val paramB = parseParamBillions(model.paramSize)
             val ctxGuess = when {

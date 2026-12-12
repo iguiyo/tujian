@@ -24,8 +24,11 @@ class ModelRepository(
 
     suspend fun setVerified(id: Long, verified: Boolean) = dao.setVerified(id, verified)
 
-    /** 绑定视觉模型的 mmproj 伴随文件路径（下载完成后调用） */
-    suspend fun setMmproj(id: Long, path: String) = dao.setMmproj(id, path)
+    /** 绑定/解绑视觉模型的 mmproj 伴随文件（传 null 表示解绑；绑定会同时打开视觉开关） */
+    suspend fun setMmproj(id: Long, path: String?) = dao.setMmproj(id, path)
+
+    /** 视觉开关：关闭时保留 mmprojPath，重新打开不需要再选一次文件 */
+    suspend fun setVisionEnabled(id: Long, enabled: Boolean) = dao.setVisionEnabled(id, enabled)
 
     /** 删除模型：删除磁盘 GGUF 文件 + 数据库记录 */
     suspend fun remove(item: LocalModelInfo) {

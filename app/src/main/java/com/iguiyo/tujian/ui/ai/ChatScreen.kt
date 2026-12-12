@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -76,6 +77,7 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.ai.ChatTurn
 import com.iguiyo.tujian.ai.MessagePart
 import com.iguiyo.tujian.ai.ModelCapabilities
+import com.iguiyo.tujian.ai.RuntimeStatus
 import com.iguiyo.tujian.data.db.entity.AiSession
 import com.iguiyo.tujian.data.model.AiMode
 import com.iguiyo.tujian.data.model.MessageRole
@@ -88,6 +90,7 @@ import com.iguiyo.tujian.util.ThinkSplitter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,6 +99,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 /** 消息里的图片标记（持久化格式） */
 private val IMG_PATTERN = Regex("""\[IMG:(data:image/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+)\]""")
+
+/** 单个附件的读取上限：图片通常已压缩到 1MB 内，这里只兜底防止异常大文件 */
+private const val MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
 /** 思考过程标记 */
 private val THINK_PATTERN = Regex("""\[THINK:([\s\S]*?)\]""")
 /** 生成统计标记 */
@@ -119,6 +125,7 @@ fun ChatScreen(
     var streamText by remember { mutableStateOf("") }
     var streamingStats by remember { mutableStateOf<GenStats?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
+    var stopRequested by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var addMenuOpen by remember { mutableStateOf(false) }
 
@@ -158,9 +165,14 @@ fun ChatScreen(
         }
     }
 
-    // 本地模式自动加载模型（优先加载该会话记录的模型）
-    LaunchedEffect(session?.mode, sessionId) {
-        if (session?.mode == AiMode.LOCAL && !AppGraph.runtimeModelManager.isLoaded) {
+    // 本地模式自动加载模型（优先加载该会话记录的模型）。
+    // key 带上运行状态：退到后台会被 releaseForBackground 释放，回前台需要重新加载。
+    LaunchedEffect(session?.mode, sessionId, runtimeState.status) {
+        if (runtimeState.status == RuntimeStatus.IDLE &&
+            session?.mode == AiMode.LOCAL &&
+            runtimeState.error == null &&
+            !AppGraph.runtimeModelManager.isLoaded
+        ) {
             val models = AppGraph.modelRepository.modelsSnapshot()
             val first = models.firstOrNull { it.displayName == session?.modelName }
                 ?: models.firstOrNull()
@@ -176,24 +188,36 @@ fun ChatScreen(
         if (count > 0) listState.animateScrollToItem(count - 1)
     }
 
-    // 附件选择器：拍照/相册/文件 — 统一处理为 base64 data URL
+    // 附件选择器：拍照/相册
     fun attachUri(uri: android.net.Uri?) {
         if (uri == null) return
         scope.launch {
-            val dataUrl = runCatching {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: return@runCatching null
-                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                // 只有图片压缩，其他文件直接 base64 截取前 512KB
-                val finalBytes = if (mime.startsWith("image/")) {
-                    compressIfNeeded(bytes)
-                } else {
-                    val limit = minOf(bytes.size, 512 * 1024)
-                    bytes.copyOfRange(0, limit)
-                }
-                val b64 = Base64.encodeToString(finalBytes, Base64.NO_WRAP)
-                "data:$mime;base64,$b64"
-            }.getOrNull()
+            val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "image/jpeg"
+            // 目前只有视觉模型消费图片；其它类型既读不出内容，base64 还会污染对话上下文
+            if (!mime.startsWith("image/")) {
+                context.toast("暂只支持图片附件")
+                return@launch
+            }
+            // 读文件 + 压缩都放到 IO 线程，并用流式读取限制大小，避免主线程阻塞或 OOM
+            val dataUrl = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > MAX_ATTACHMENT_BYTES) break
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    } ?: return@runCatching null
+                    val finalBytes = compressIfNeeded(bytes)
+                    "data:$mime;base64," + Base64.encodeToString(finalBytes, Base64.NO_WRAP)
+                }.getOrNull()
+            }
             if (dataUrl != null) pendingAttachments += dataUrl
             else context.toast("文件读取失败")
         }
@@ -242,6 +266,7 @@ fun ChatScreen(
         job = scope.launch {
             streaming = true
             thinking = true
+            stopRequested = false
             streamText = ""
             val genStart = System.currentTimeMillis()
             var totalChars = 0
@@ -313,8 +338,12 @@ fun ChatScreen(
                     append(answer)
                     append("[STATS:", stats.formatForContent(), "]")
                 }
-                if (streamText.isNotBlank()) {
-                    AppGraph.aiRepository.addMessage(sessionId, MessageRole.ASSISTANT, storedAnswer)
+                if (stopRequested && streamText.isNotBlank()) {
+                    // 只有用户主动点「停止」才保留半截回答；退出页面导致的取消直接丢弃，
+                    // 这样重进对话会重新完整生成，而不是看到一段被截断的答复
+                    withContext(NonCancellable) {
+                        AppGraph.aiRepository.addMessage(sessionId, MessageRole.ASSISTANT, storedAnswer)
+                    }
                 }
                 throw e
             } catch (e: Exception) {
@@ -328,7 +357,9 @@ fun ChatScreen(
                 thinking = false
                 streamText = ""
                 streamingStats = null
-                session = AppGraph.aiRepository.session(sessionId)
+                withContext(NonCancellable) {
+                    session = AppGraph.aiRepository.session(sessionId)
+                }
             }
         }
     }
@@ -340,6 +371,9 @@ fun ChatScreen(
         if (last != null &&
             last.role == MessageRole.USER &&
             !streaming &&
+            // session 是异步查出来的：没就绪时不能先消费掉 autoHandledId，
+            // 否则「让 AI 分析」写入的消息会永远等不到回答
+            session != null &&
             autoHandledId != last.id &&
             AppGraph.runtimeModelManager.isLoaded
         ) {
@@ -349,6 +383,16 @@ fun ChatScreen(
     }
     // 切换会话时重置自动回答标记，允许新会话首条用户消息再次触发
     LaunchedEffect(sessionId) { autoHandledId = null }
+
+    // 离开对话页时中断生成。原生推理是阻塞调用，仅取消协程不会停止它，
+    // 它会一直占着推理锁跑完（视觉模型要编码图片，可能几十秒），
+    // 重新进入对话时新请求只能排队等待，于是表现为「卡死」。
+    DisposableEffect(Unit) {
+        onDispose {
+            job?.cancel()
+            AppGraph.runtimeModelManager.cancelGeneration()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -491,7 +535,11 @@ fun ChatScreen(
                         Spacer(Modifier.size(8.dp))
                         if (streaming) {
                             TextButton(onClick = {
+                                // 必须同时通知 native：只取消协程的话推理还在跑并占着锁，
+                                // 之后的请求会一直排队，看起来像卡死
+                                stopRequested = true
                                 job?.cancel()
+                                AppGraph.runtimeModelManager.cancelGeneration()
                                 streaming = false
                             }) { Text("停止") }
                         } else {

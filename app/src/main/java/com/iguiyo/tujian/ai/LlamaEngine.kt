@@ -44,7 +44,6 @@ interface LlamaEngine {
     val visionReady: Boolean
 
     fun load(modelPath: String, contextSize: Int, threads: Int): Boolean
-
     /** 带多模态投影器加载：mmprojPath 为空或加载失败时退化为纯文本 */
     fun loadWithMmproj(
         modelPath: String,
@@ -58,6 +57,9 @@ interface LlamaEngine {
 
     /** prompt 用 mediaMarker 占位，images 按顺序对应每个标记 */
     fun generate(prompt: String, images: List<ByteArray>, params: GenParams): String
+
+    /** 请求中断正在进行的生成（非阻塞，只置标志位；生成线程会尽快返回） */
+    fun cancelGeneration()
 }
 
 private const val TAG = "LlamaEngine"
@@ -89,6 +91,9 @@ object LlamaNative {
 
     external fun supportsVision(handle: Long): Boolean
 
+    /** 只置取消标志，不等待生成结束（不会阻塞调用线程） */
+    external fun requestCancel(handle: Long)
+
     external fun nativeMediaMarker(): String
 
     external fun free(handle: Long)
@@ -117,12 +122,19 @@ object LlamaNative {
 
 class NativeLlamaEngine : LlamaEngine {
 
+    @Volatile
     private var handle: Long = 0L
 
     override val available: Boolean get() = LlamaNative.available
     override val isLoaded: Boolean get() = handle != 0L
+
+    // 加载时算一次并缓存：supportsVision 需要拿 native 锁，
+    // 生成过程中再去查会阻塞 UI 线程，是「重进对话卡死」的直接原因之一。
+    @Volatile
+    private var visionReadyCached: Boolean = false
+
     override val visionReady: Boolean
-        get() = handle != 0L && runCatching { LlamaNative.supportsVision(handle) }.getOrDefault(false)
+        get() = handle != 0L && visionReadyCached
 
     override fun load(modelPath: String, contextSize: Int, threads: Int): Boolean =
         loadWithMmproj(modelPath, null, contextSize, threads)
@@ -156,18 +168,28 @@ class NativeLlamaEngine : LlamaEngine {
         }
         if (handle == 0L) {
             Log.e(TAG, "load: JNI init 返回 handle=0 (模型加载失败，可能文件损坏或内存不足)")
+            visionReadyCached = false
         } else {
-            Log.i(TAG, "load: 成功 handle=$handle vision=$visionReady")
+            visionReadyCached = runCatching { LlamaNative.supportsVision(handle) }.getOrDefault(false)
+            Log.i(TAG, "load: 成功 handle=$handle vision=$visionReadyCached")
         }
         return handle != 0L
     }
 
     override fun unload() {
-        if (handle != 0L) {
-            runCatching { LlamaNative.free(handle) }
-            handle = 0L
-            Log.i(TAG, "unload: done")
-        }
+        val h = handle
+        if (h == 0L) return
+        // 先清空引用：随后的 cancelGeneration 不会再用到即将释放的 handle
+        handle = 0L
+        visionReadyCached = false
+        runCatching { LlamaNative.free(h) }
+        Log.i(TAG, "unload: done")
+    }
+
+    override fun cancelGeneration() {
+        val h = handle
+        if (h == 0L) return
+        runCatching { LlamaNative.requestCancel(h) }
     }
 
     override fun generate(prompt: String, params: GenParams): String {

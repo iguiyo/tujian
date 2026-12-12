@@ -23,7 +23,11 @@ data class DownloadState(
     val error: String? = null,
     /** 视觉模型的 mmproj 伴随文件（可选，断点续传时保留） */
     val mmprojUrl: String = "",
-    val mmprojFile: String = ""
+    val mmprojFile: String = "",
+    /** 断点续传时透传：否则"继续"后哈希校验被跳过、量化/参数量被写成空 */
+    val sha256: String? = null,
+    val quantization: String = "",
+    val paramSize: String = ""
 ) {
     val progress: Float
         get() = if (totalBytes > 0) (bytesDownloaded.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
@@ -76,7 +80,10 @@ object ModelDownloadManager {
             fileName = fileName,
             status = DownloadStatus.QUEUED,
             mmprojUrl = mmprojUrl,
-            mmprojFile = mmprojFile
+            mmprojFile = mmprojFile,
+            sha256 = sha256,
+            quantization = quantization,
+            paramSize = paramSize
         ))
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .setInputData(

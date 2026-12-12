@@ -1,7 +1,9 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <atomic>
 #include <mutex>
+#include <unordered_set>
 #include <string>
 #include <vector>
 
@@ -23,9 +25,16 @@ struct LlamaHandle {
     llama_model *model = nullptr;
     llama_context *ctx = nullptr;
     mtmd_context *mctx = nullptr; // 多模态上下文，未提供 mmproj 时为 nullptr
+    // 取消标志：UI 退出对话时置位，生成循环尽快返回，释放全局锁，避免重进对话卡死
+    std::atomic<bool> cancel{false};
 };
 
 std::recursive_mutex gMutex;
+
+// 存活的 handle 注册表。requestCancel 刻意不拿 gMutex（那会阻塞到生成结束），
+// 但必须防止「unload 已经 delete、取消请求还在写 cancel 标志」的 use-after-free。
+std::mutex gAliveMutex;
+std::unordered_set<LlamaHandle *> gAlive;
 
 std::string jstringToStd(JNIEnv *env, jstring value) {
     if (value == nullptr) return {};
@@ -69,8 +78,10 @@ void trimIncompleteUtf8(std::string &s) {
 
 // 采样链 + 自回归生成。多模态与纯文本共用。
 // 采样链顺序（官方推荐）：penalties → temperature → top_k → top_p → dist
-std::string runSampling(llama_context *ctx, const llama_vocab *vocab, int maxNew,
+std::string runSampling(LlamaHandle *handle, int maxNew,
                         float temperature, float topP, int topK, float repeatPenalty) {
+    llama_context *ctx = handle->ctx;
+    const llama_vocab *vocab = llama_model_get_vocab(handle->model);
     llama_sampler *sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     // llama_sampler_init_penalties(n_vocab, penalty_last_n, repeat, freq, present)
     llama_sampler_chain_add(sampler, llama_sampler_init_penalties(
@@ -92,6 +103,11 @@ std::string runSampling(llama_context *ctx, const llama_vocab *vocab, int maxNew
 
     std::string output;
     for (int i = 0; i < maxNew; ++i) {
+        // 用户退出对话时置位 cancel：尽快收尾，释放全局锁，重进对话不会卡住
+        if (handle->cancel.load(std::memory_order_relaxed)) {
+            LOGI("生成被取消，step=%d", i);
+            break;
+        }
         llama_token token = llama_sampler_sample(sampler, ctx, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 
@@ -220,6 +236,10 @@ jlong initInternal(JNIEnv *env, jstring modelPath, jstring mmprojPath,
          static_cast<int>(ctxParams.n_batch),
          static_cast<int>(ctxParams.n_ubatch),
          static_cast<int>(handle->mctx != nullptr));
+    {
+        std::lock_guard<std::mutex> lk(gAliveMutex);
+        gAlive.insert(handle);
+    }
     return reinterpret_cast<jlong>(handle);
 }
 
@@ -251,11 +271,32 @@ Java_com_iguiyo_tujian_ai_LlamaNative_nativeMediaMarker(JNIEnv *env, jobject /*t
     return env->NewStringUTF(mtmd_default_marker());
 }
 
+/**
+ * 请求取消正在进行的生成。
+ * 这里刻意不加 gMutex：生成线程持有该锁，加锁会一直阻塞到生成结束，反而更卡。
+ * 只置一个原子标志，采样循环每个 token 检查一次，尽快返回并释放锁。
+ */
 extern "C" JNIEXPORT void JNICALL
-Java_com_iguiyo_tujian_ai_LlamaNative_free(JNIEnv * /*env*/, jobject /*thiz*/, jlong ptr) {
-    std::lock_guard<std::recursive_mutex> lock(gMutex);
+Java_com_iguiyo_tujian_ai_LlamaNative_requestCancel(JNIEnv * /*env*/, jobject /*thiz*/, jlong ptr) {
     auto *handle = reinterpret_cast<LlamaHandle *>(ptr);
     if (handle == nullptr) return;
+    // 在注册表锁内确认 handle 仍存活后再写标志，避免与 free 竞争导致 use-after-free
+    std::lock_guard<std::mutex> lk(gAliveMutex);
+    if (gAlive.find(handle) == gAlive.end()) return;
+    handle->cancel.store(true, std::memory_order_relaxed);
+    LOGI("收到取消请求");
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_iguiyo_tujian_ai_LlamaNative_free(JNIEnv * /*env*/, jobject /*thiz*/, jlong ptr) {
+    auto *handle = reinterpret_cast<LlamaHandle *>(ptr);
+    if (handle == nullptr) return;
+    // 先注销：此后 requestCancel 不会再碰到这块内存
+    {
+        std::lock_guard<std::mutex> lk(gAliveMutex);
+        gAlive.erase(handle);
+    }
+    std::lock_guard<std::recursive_mutex> lock(gMutex);
     if (handle->mctx != nullptr) mtmd_free(handle->mctx);
     if (handle->ctx != nullptr) llama_free(handle->ctx);
     if (handle->model != nullptr) llama_model_free(handle->model);
@@ -280,11 +321,12 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generate(
 
     // 每次生成前清空 KV cache，位置永远从 0 开始，避免跨轮次位置错乱
     llama_memory_clear(llama_get_memory(handle->ctx), true);
+    handle->cancel.store(false, std::memory_order_relaxed);
 
     if (!decodeTextPrompt(handle, promptStr, max_new)) {
         return env->NewStringUTF("");
     }
-    const std::string output = runSampling(handle->ctx, vocab, max_new,
+    const std::string output = runSampling(handle, max_new,
                                            temperature, topP, topK, repeatPenalty);
     return env->NewStringUTF(output.c_str());
 }
@@ -304,16 +346,16 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generateWithImages(
     }
 
     std::string promptStr = jstringToStd(env, prompt);
-    const llama_vocab *vocab = llama_model_get_vocab(handle->model);
     const int n_ctx = static_cast<int>(llama_n_ctx(handle->ctx));
     const int max_new = std::max(1, std::min(static_cast<int>(maxTokens), n_ctx / 2));
     const int n_images = images == nullptr ? 0 : env->GetArrayLength(images);
+    handle->cancel.store(false, std::memory_order_relaxed);
 
     // 没有多模态上下文或没有图片：走纯文本路径
     if (handle->mctx == nullptr || n_images <= 0 || !mtmd_support_vision(handle->mctx)) {
         llama_memory_clear(llama_get_memory(handle->ctx), true);
         if (!decodeTextPrompt(handle, promptStr, max_new)) return env->NewStringUTF("");
-        const std::string out = runSampling(handle->ctx, vocab, max_new,
+        const std::string out = runSampling(handle, max_new,
                                             temperature, topP, topK, repeatPenalty);
         return env->NewStringUTF(out.c_str());
     }
@@ -341,7 +383,7 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generateWithImages(
     if (bitmaps.empty()) {
         llama_memory_clear(llama_get_memory(handle->ctx), true);
         if (!decodeTextPrompt(handle, promptStr, max_new)) return env->NewStringUTF("");
-        const std::string out = runSampling(handle->ctx, vocab, max_new,
+        const std::string out = runSampling(handle, max_new,
                                             temperature, topP, topK, repeatPenalty);
         return env->NewStringUTF(out.c_str());
     }
@@ -358,16 +400,24 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generateWithImages(
     const int32_t tok = mtmd_tokenize(handle->mctx, chunks, &text, c_bitmaps.data(), c_bitmaps.size());
 
     std::string output;
-    const int budget = std::max(64, n_ctx - max_new - 8);
     if (tok != 0) {
         LOGE("mtmd_tokenize 失败 code=%d（图片数与 %s 标记数不一致？）",
              tok, mtmd_default_marker());
     } else {
-        const size_t n_tokens = mtmd_helper_get_n_tokens(chunks);
-        LOGI("多模态 prompt：%zu tokens，%zu 张图片，n_ctx=%d", n_tokens, bitmaps.size(), n_ctx);
-        if (static_cast<int>(n_tokens) > budget) {
-            LOGE("多模态 prompt 过长（%zu > %d），请减少图片数量或降低图片分辨率", n_tokens, budget);
+        const int n_tokens = static_cast<int>(mtmd_helper_get_n_tokens(chunks));
+        LOGI("多模态 prompt：%d tokens，%zu 张图片，n_ctx=%d", n_tokens, bitmaps.size(), n_ctx);
+        // 图片本身很吃 token：不直接失败，而是把生成长度压缩到剩余预算内，
+        // 否则默认设置下「2 张图」必然超预算、每次都返回空回答。
+        int effectiveMax = max_new;
+        const int room = n_ctx - n_tokens - 8;
+        if (room < 16) {
+            LOGE("多模态 prompt 过长（%d tokens / n_ctx=%d），请减少图片数量或调大上下文长度",
+                 n_tokens, n_ctx);
+        } else if (handle->cancel.load(std::memory_order_relaxed)) {
+            // 图片解码/切词阶段用户已退出：不再做最耗时的视觉编码
+            LOGI("视觉生成在编码前被取消");
         } else {
+            if (room < effectiveMax) effectiveMax = room;
             // 3) 清空 KV cache 后整体评估（内部会分别处理文本块与图片块）
             llama_memory_clear(llama_get_memory(handle->ctx), true);
             llama_pos new_n_past = 0;
@@ -381,7 +431,7 @@ Java_com_iguiyo_tujian_ai_LlamaNative_generateWithImages(
             if (eval != 0) {
                 LOGE("mtmd_helper_eval_chunks 失败 code=%d", eval);
             } else {
-                output = runSampling(handle->ctx, vocab, max_new,
+                output = runSampling(handle, effectiveMax,
                                      temperature, topP, topK, repeatPenalty);
             }
         }

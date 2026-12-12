@@ -2,13 +2,17 @@ package com.iguiyo.tujian.ai
 
 import android.util.Log
 import com.iguiyo.tujian.data.db.entity.AppSettings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -46,6 +50,13 @@ class LocalModelManager(
     private val _state = MutableStateFlow(RuntimeState())
     val state: StateFlow<RuntimeState> = _state.asStateFlow()
 
+    /** 后台卸载用的作用域：native free 会等推理锁，不能放在主线程 */
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** 每次 load 自增，用来作废「执行前就已被新加载取代」的卸载任务 */
+    @Volatile
+    private var loadEpoch: Long = 0L
+
     val nativeAvailable: Boolean get() = engine.available
 
     val isLoaded: Boolean get() = engine.isLoaded
@@ -72,6 +83,7 @@ class LocalModelManager(
             withContext(Dispatchers.Default) { runCatching { engine.unload() } }
         }
         _state.value = RuntimeState(RuntimeStatus.LOADING, modelId, modelName)
+        loadEpoch++
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         // 低配设备上下文 1024~2048；prompt 超长时由 JNI 侧按 token 裁剪，不会顶爆 KV cache
         val contextSize = settings.localContextSize.coerceIn(512, 2048)
@@ -81,34 +93,48 @@ class LocalModelManager(
                 com.iguiyo.tujian.AppGraph.modelRepository.modelsSnapshot()
             }.getOrNull()?.firstOrNull { it.id == modelId }
         }
-        val mmprojPath = info?.mmprojPath?.takeIf { it.isNotBlank() && File(it).exists() }
-        val ok = withContext(Dispatchers.Default) {
+        val mmprojPath = info?.mmprojPath?.takeIf {
+            it.isNotBlank() && info.visionEnabled && File(it).exists()
+        }
+        // 加载本身不可中断：用 NonCancellable 包住，避免页面退出把状态永远卡在 LOADING
+        val ok = withContext(Dispatchers.Default + NonCancellable) {
             runCatching { engine.loadWithMmproj(modelPath, mmprojPath, contextSize, threads) }
                 .getOrDefault(false)
         }
-        _state.value = if (ok) {
-            loadedModel = info ?: withContext(Dispatchers.IO) {
-                runCatching {
-                    com.iguiyo.tujian.AppGraph.modelRepository.modelsSnapshot()
-                }.getOrNull()?.firstOrNull { it.id == modelId }
+        withContext(NonCancellable) {
+            _state.value = if (ok) {
+                loadedModel = info ?: withContext(Dispatchers.IO) {
+                    runCatching {
+                        com.iguiyo.tujian.AppGraph.modelRepository.modelsSnapshot()
+                    }.getOrNull()?.firstOrNull { it.id == modelId }
+                }
+                if (mmprojPath != null && !engine.visionReady) {
+                    Log.w(TAG, "mmproj 已指定但视觉未启用，可能是 mmproj 与主模型不匹配")
+                }
+                RuntimeState(RuntimeStatus.LOADED, modelId, modelName)
+            } else {
+                val err = "模型加载失败，可能内存不足（建议 < 1GB 量化模型）或文件损坏"
+                Log.e(TAG, "load failed: $err")
+                RuntimeState(RuntimeStatus.IDLE, error = err)
             }
-            if (mmprojPath != null && !engine.visionReady) {
-                Log.w(TAG, "mmproj 已指定但视觉未启用，可能是 mmproj 与主模型不匹配")
-            }
-            RuntimeState(RuntimeStatus.LOADED, modelId, modelName)
-        } else {
-            val err = "模型加载失败，可能内存不足（建议 < 1GB 量化模型）或文件损坏"
-            Log.e(TAG, "load failed: $err")
-            RuntimeState(RuntimeStatus.IDLE, error = err)
         }
         ok
     }
 
-    /** 手动卸载：释放运行内存与 KV Cache，保留模型文件 */
+    /**
+     * 手动卸载：释放运行内存与 KV Cache，保留模型文件。
+     * 真正的 native free 要等推理锁（生成期间一直持有），所以放到后台执行，
+     * 否则在生成中按 Home / 点卸载会把主线程卡住（ANR）。
+     */
     fun unload() {
-        runCatching { engine.unload() }
         loadedModel = null
         _state.value = RuntimeState()
+        runCatching { engine.cancelGeneration() }
+        val epoch = loadEpoch
+        bgScope.launch {
+            // 期间如果又加载了新模型，这次卸载必须作废，否则会释放新 handle
+            if (loadEpoch == epoch) runCatching { engine.unload() }
+        }
     }
 
     /** 退到后台 / 被系统回收时自动释放 */
@@ -117,9 +143,22 @@ class LocalModelManager(
     }
 
     fun releaseNow() {
-        runCatching { engine.unload() }
         loadedModel = null
         _state.value = RuntimeState()
+        runCatching { engine.cancelGeneration() }
+        val epoch = loadEpoch
+        bgScope.launch {
+            if (loadEpoch == epoch) runCatching { engine.unload() }
+        }
+    }
+
+    /**
+     * 中断正在进行的生成（离开对话页时调用）。
+     * 只置标志位、不阻塞，native 会在下一个 token 处收尾并释放推理锁，
+     * 否则重新进入对话时新请求会一直排队等待，表现为「卡死」。
+     */
+    fun cancelGeneration() {
+        runCatching { engine.cancelGeneration() }
     }
 
     /**
@@ -148,17 +187,22 @@ class LocalModelManager(
         val maxTokens = settings.localMaxTokens.coerceIn(32, 1024)
         val supportsThinking = ModelCapabilities.isThinkingModel(loadedModel)
         val keepThinking = supportsThinking && enableThinking
-        // 只有 mmproj 真正加载成功时才会把图像交给 native；否则图片退化为文字占位
-        val visionActive = engine.visionReady
-        val images = if (visionActive) collectVisionImages(turns) else emptyList()
-        val prompt = buildPrompt(
-            turns, systemPrompt, contextSize, maxTokens, supportsThinking, enableThinking,
-            visionActive, images.size
-        )
+        // 组 prompt 与 base64 解码都放到后台线程：图片解码是 CPU 活，
+        // 放在主线程会让退出/重进对话时卡帧。
+        val (prompt, images) = withContext(Dispatchers.Default) {
+            // 只有 mmproj 真正加载成功时才会把图像交给 native；否则图片退化为文字占位
+            val visionActive = engine.visionReady
+            val imgs = if (visionActive) collectVisionImages(turns) else emptyList()
+            val text = buildPrompt(
+                turns, systemPrompt, contextSize, maxTokens, supportsThinking, enableThinking,
+                visionActive, imgs.size
+            )
+            text to imgs
+        }
         Log.i(
             TAG,
             "generate: prompt=${prompt.length}char ctx=$contextSize maxTokens=$maxTokens " +
-                "vision=$visionActive images=${images.size}"
+                "images=${images.size}"
         )
 
         val params = GenParams(

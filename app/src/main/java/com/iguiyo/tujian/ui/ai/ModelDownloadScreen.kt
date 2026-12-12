@@ -175,9 +175,9 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                                 url = state.url,
                                 fileName = state.fileName,
                                 displayName = state.displayName,
-                                sha256 = null,
-                                quantization = "",
-                                paramSize = "",
+                                sha256 = state.sha256,
+                                quantization = state.quantization,
+                                paramSize = state.paramSize,
                                 mmprojUrl = state.mmprojUrl,
                                 mmprojFile = state.mmprojFile
                             )
@@ -395,6 +395,14 @@ private fun DownloadItem(
                 style = MaterialTheme.typography.labelSmall,
                 color = styleTokens().body
             )
+            // 主模型已完成但 mmproj 失败时，状态仍是 COMPLETED，错误必须单独显示出来
+            if (state.status == DownloadStatus.COMPLETED && !state.error.isNullOrBlank()) {
+                Text(
+                    state.error ?: "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { state.progress },

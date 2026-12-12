@@ -15,10 +15,10 @@
 
 ## 下载安装
 
-前往 **[v1.1.6 Release](https://github.com/iguiyo/tujian/releases/tag/v1.1.6)** 下载与设备架构匹配的安装包：
+前往 **[v1.1.7 Release](https://github.com/iguiyo/tujian/releases/tag/v1.1.7)** 下载与设备架构匹配的安装包：
 
-- `arm64-v8a`：5.70 MiB，推荐，适用于绝大多数现代 Android 设备
-- `armeabi-v7a`：5.34 MiB，适用于旧的 32 位设备
+- `arm64-v8a`：5.71 MiB，推荐，适用于绝大多数现代 Android 设备
+- `armeabi-v7a`：5.35 MiB，适用于旧的 32 位设备
 - 系统要求：Android 8.0（API 26）及以上
 
 当前安装包使用 debug 证书签名，便于直接安装体验；正式分发时可替换为独立发布签名。
