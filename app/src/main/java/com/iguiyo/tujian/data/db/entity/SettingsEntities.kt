@@ -22,14 +22,14 @@ data class AppSettings(
      * topP: 0.85 截断长尾 token
      * topK: 20 强截断，模型只能在最可能的 20 个 token 里选
      * repeatPenalty: 1.15 抑制重复（>1.0）
-     * maxTokens: 256 小模型回答短，长了容易发散
+     * maxTokens: 512 给「AI 分析」留足回答空间，模型遇到结束符会自行停笔
      */
     val localContextSize: Int = 1024,
     val localTemperature: Float = 0.5f,
     val localTopP: Float = 0.85f,
     val localTopK: Int = 20,
     val localRepeatPenalty: Float = 1.15f,
-    val localMaxTokens: Int = 256,
+    val localMaxTokens: Int = 512,
     /** 打卡提醒总开关 */
     val reminderEnabled: Boolean = false,
     val lastBackupAt: Long = 0L,

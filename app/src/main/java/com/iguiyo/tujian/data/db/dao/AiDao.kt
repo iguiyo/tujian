@@ -72,6 +72,9 @@ interface ModelDao {
     @Query("UPDATE local_model SET verified = :verified WHERE id = :id")
     suspend fun setVerified(id: Long, verified: Boolean)
 
+    @Query("UPDATE local_model SET mmprojPath = :path WHERE id = :id")
+    suspend fun setMmproj(id: Long, path: String)
+
     @Query("DELETE FROM local_model WHERE id = :id")
     suspend fun deleteById(id: Long)
 

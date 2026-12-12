@@ -20,7 +20,10 @@ data class DownloadState(
     val bytesDownloaded: Long = 0L,
     val totalBytes: Long = -1L,
     val status: DownloadStatus = DownloadStatus.QUEUED,
-    val error: String? = null
+    val error: String? = null,
+    /** 视觉模型的 mmproj 伴随文件（可选，断点续传时保留） */
+    val mmprojUrl: String = "",
+    val mmprojFile: String = ""
 ) {
     val progress: Float
         get() = if (totalBytes > 0) (bytesDownloaded.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
@@ -44,10 +47,12 @@ object ModelDownloadManager {
         displayName: String,
         sha256: String?,
         quantization: String,
-        paramSize: String
+        paramSize: String,
+        mmprojFile: String = ""
     ): String {
         val url = source.resolveUrl(repoOrUrl, fileName)
-        enqueue(context, url, fileName, displayName, sha256, quantization, paramSize)
+        val mmprojUrl = if (mmprojFile.isNotBlank()) source.resolveUrl(repoOrUrl, mmprojFile) else ""
+        enqueue(context, url, fileName, displayName, sha256, quantization, paramSize, mmprojUrl, mmprojFile)
         return workNameFor(fileName)
     }
 
@@ -59,7 +64,9 @@ object ModelDownloadManager {
         displayName: String,
         sha256: String?,
         quantization: String,
-        paramSize: String
+        paramSize: String,
+        mmprojUrl: String = "",
+        mmprojFile: String = ""
     ): String {
         val workName = workNameFor(fileName)
         _states.value = _states.value + (workName to DownloadState(
@@ -67,7 +74,9 @@ object ModelDownloadManager {
             displayName = displayName.ifBlank { fileName },
             url = url,
             fileName = fileName,
-            status = DownloadStatus.QUEUED
+            status = DownloadStatus.QUEUED,
+            mmprojUrl = mmprojUrl,
+            mmprojFile = mmprojFile
         ))
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .setInputData(
@@ -78,7 +87,9 @@ object ModelDownloadManager {
                     "displayName" to displayName.ifBlank { fileName },
                     "sha256" to (sha256 ?: ""),
                     "quantization" to quantization,
-                    "paramSize" to paramSize
+                    "paramSize" to paramSize,
+                    "mmprojUrl" to mmprojUrl,
+                    "mmprojFile" to mmprojFile
                 )
             )
             .build()

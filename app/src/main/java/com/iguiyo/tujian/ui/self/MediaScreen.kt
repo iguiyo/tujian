@@ -142,19 +142,27 @@ fun MediaScreen(navController: NavHostController) {
         }) }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("总播放", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("$totalViews", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall) } }
-                Spacer(Modifier.padding(4.dp))
-                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("已收收益", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("¥$totalIncome", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall) } }
-                Spacer(Modifier.padding(4.dp))
-                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("本月", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("¥$monthIncome", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = themedAccent(Color(0xFF2E7D32))) } }
-            }
+            // 页签固定在顶部，其余内容（统计卡 + 列表 + 趋势）统一放进一个 LazyColumn 里整体滚动
             TabRow(selectedTabIndex = tabs.indexOfFirst { it.key == tab }) {
                 tabs.forEach { t -> Tab(selected = tab == t.key, onClick = { tab = t.key }, text = { Text(t.label) }) }
             }
-            when (tab) {
-                "idea" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ideas.filter { it.platform == platform }) { i ->
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("总播放", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("$totalViews", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall) } }
+                        ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("已收收益", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("¥$totalIncome", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall) } }
+                        ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("本月", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("¥$monthIncome", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = themedAccent(Color(0xFF2E7D32))) } }
+                    }
+                }
+                when (tab) {
+                    "idea" -> items(ideas.filter { it.platform == platform }) { i ->
                         ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { editing = i }) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -169,57 +177,57 @@ fun MediaScreen(navController: NavHostController) {
                             }
                         }
                     }
-                }
-                "video" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        SectionCard(title = "趋势 · 近 14 天发布数") {
-                            MiniLineChart(
-                                points = videoPoints,
-                                height = 150.dp,
-                                lineColor = Color(0xFF8E24AA)
-                            )
+                    "video" -> {
+                        item {
+                            SectionCard(title = "趋势 · 近 14 天发布数") {
+                                MiniLineChart(
+                                    points = videoPoints,
+                                    height = 150.dp,
+                                    lineColor = Color(0xFF8E24AA)
+                                )
+                            }
                         }
-                    }
-                    items(videos.filter { it.platform == platform }) { v ->
-                        ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { editing = v }) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(v.title, fontWeight = FontWeight.Bold)
-                                    Row {
-                                        Text("▶️ ${v.views}", Modifier.weight(1f))
-                                        Text("👍 ${v.likes}", Modifier.weight(1f))
-                                        Text("⭐ ${v.collects}", Modifier.weight(1f))
-                                        Text("💬 ${v.comments}", Modifier.weight(1f))
+                        items(videos.filter { it.platform == platform }) { v ->
+                            ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { editing = v }) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(v.title, fontWeight = FontWeight.Bold)
+                                        Row {
+                                            Text("▶️ ${v.views}", Modifier.weight(1f))
+                                            Text("👍 ${v.likes}", Modifier.weight(1f))
+                                            Text("⭐ ${v.collects}", Modifier.weight(1f))
+                                            Text("💬 ${v.comments}", Modifier.weight(1f))
+                                        }
+                                        Text(DateUtils.formatDate(v.publishDate), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                                     }
-                                    Text(DateUtils.formatDate(v.publishDate), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                                    IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteMediaVideo(v) } } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                                 }
-                                IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteMediaVideo(v) } } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                             }
                         }
                     }
-                }
-                "income" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        SectionCard(title = "趋势 · 近 14 天收益（元）") {
-                            MiniLineChart(
-                                points = incomePoints,
-                                height = 150.dp,
-                                lineColor = Color(0xFF2E7D32)
-                            )
+                    "income" -> {
+                        item {
+                            SectionCard(title = "趋势 · 近 14 天收益（元）") {
+                                MiniLineChart(
+                                    points = incomePoints,
+                                    height = 150.dp,
+                                    lineColor = Color(0xFF2E7D32)
+                                )
+                            }
                         }
-                    }
-                    items(incomes.filter { it.platform == platform }) { i ->
-                        ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { editing = i }) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(i.item.ifBlank { "收益" }, fontWeight = FontWeight.Bold)
-                                    Text(DateUtils.formatDate(i.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                        items(incomes.filter { it.platform == platform }) { i ->
+                            ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { editing = i }) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(i.item.ifBlank { "收益" }, fontWeight = FontWeight.Bold)
+                                        Text(DateUtils.formatDate(i.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                                    }
+                                    Text("¥${"%.2f".format(i.amount)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                    TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertMediaIncome(i.copy(received = !i.received)) } }) {
+                                        Text(if (i.received) "已收" else "未收", color = if (i.received) themedAccent(Color(0xFF2E7D32)) else styleTokens().body)
+                                    }
+                                    IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteMediaIncome(i) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                                 }
-                                Text("¥${"%.2f".format(i.amount)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertMediaIncome(i.copy(received = !i.received)) } }) {
-                                    Text(if (i.received) "已收" else "未收", color = if (i.received) themedAccent(Color(0xFF2E7D32)) else styleTokens().body)
-                                }
-                                IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteMediaIncome(i) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                             }
                         }
                     }
@@ -286,7 +294,7 @@ fun MediaScreen(navController: NavHostController) {
                             FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s) })
                         }
                     }
-                    OutlinedTextField(note, { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(note, { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
                 } else if (tab == "video") {
                     OutlinedTextField(title, { title = it }, label = { Text("视频标题") }, modifier = Modifier.fillMaxWidth())
                     Row {

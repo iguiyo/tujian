@@ -122,6 +122,10 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     var addMenuOpen by remember { mutableStateOf(false) }
 
+    // 已自动回答过的用户消息 id，避免重复触发 / 失败后死循环
+    var autoHandledId by remember { mutableStateOf<Long?>(null) }
+    val runtimeState by AppGraph.runtimeModelManager.state.collectAsStateWithLifecycle()
+
     // 系统状态（内存/温度），每 2s 刷新
     var sysStats by remember { mutableStateOf<SystemStats?>(null) }
     LaunchedEffect(Unit) {
@@ -216,11 +220,25 @@ fun ChatScreen(
         val imgMarkers = pendingAttachments.joinToString(" ") { "[IMG:$it]" }
         val storedContent = if (text.isNotBlank()) "$text\n$imgMarkers".trim() else imgMarkers
 
-        val parts = mutableListOf<MessagePart>()
-        if (text.isNotBlank()) parts += MessagePart.Text(text)
-        pendingAttachments.forEach { parts += MessagePart.VisionImage(it) }
         pendingAttachments.clear()
 
+        scope.launch {
+            AppGraph.aiRepository.addMessage(sessionId, MessageRole.USER, storedContent)
+            if (currentSession.title == "新对话" || currentSession.title == "本地对话") {
+                AppGraph.aiRepository.renameSession(currentSession, text.ifBlank { "图片分析" }.take(16))
+            }
+            // 写入用户消息后，由下方“最后一条是用户消息则自动回答”的副作用统一触发生成，
+            // 保证手动发送和「让 AI 分析」走同一条生成链路。
+        }
+    }
+
+    /**
+     * 基于数据库中已有的最新消息历史发起一次生成本地回答。
+     * 手动发送、以及「让 AI 分析」预写消息后进入对话，都复用这条链路。
+     */
+    fun runGeneration() {
+        if (streaming) return
+        if (session == null) return
         job = scope.launch {
             streaming = true
             thinking = true
@@ -229,10 +247,6 @@ fun ChatScreen(
             var totalChars = 0
             streamingStats = null
             try {
-                AppGraph.aiRepository.addMessage(sessionId, MessageRole.USER, storedContent)
-                if (currentSession.title == "新对话" || currentSession.title == "本地对话") {
-                    AppGraph.aiRepository.renameSession(currentSession, text.ifBlank { "图片分析" }.take(16))
-                }
                 val history = AppGraph.aiRepository.history(sessionId)
                 val turns = history
                     .filter { it.role != MessageRole.ERROR }
@@ -249,15 +263,12 @@ fun ChatScreen(
                         imgs.forEach { partsList += MessagePart.VisionImage(it) }
                         ChatTurn(role = role, content = cleanText, parts = partsList)
                     }
-                val localTurns = turns.map { t ->
-                    if (t.hasImages) {
-                        val imgText = "（用户发送了 ${t.parts.filterIsInstance<MessagePart.VisionImage>().size} 张图片）"
-                        ChatTurn(role = t.role, content = (t.pureText + " " + imgText).trim())
-                    } else t
-                }
+                // 图片是否真正送进模型由 LocalModelManager 判断：
+                // 视觉模型（mmproj 已加载）会把最新一轮的图片交给 native，
+                // 纯文本模型则自动退化为「（用户发送了 N 张图片）」文字说明。
                 val settings = AppGraph.settingsRepository.current()
                 val flow = AppGraph.runtimeModelManager.generate(
-                    turns = localTurns,
+                    turns = turns,
                     settings = settings,
                     enableThinking = thinkingEnabled
                 )
@@ -321,6 +332,23 @@ fun ChatScreen(
             }
         }
     }
+
+    // 「让 AI 分析」等入口会预先写入一条用户消息；进入对话后若最后一条是用户消息且
+    // 尚无回答，则自动发起一次生成，避免“消息已发出但模型一直不回答”。
+    LaunchedEffect(messages, streaming, session?.id, runtimeState.status) {
+        val last = messages.lastOrNull()
+        if (last != null &&
+            last.role == MessageRole.USER &&
+            !streaming &&
+            autoHandledId != last.id &&
+            AppGraph.runtimeModelManager.isLoaded
+        ) {
+            autoHandledId = last.id
+            runGeneration()
+        }
+    }
+    // 切换会话时重置自动回答标记，允许新会话首条用户消息再次触发
+    LaunchedEffect(sessionId) { autoHandledId = null }
 
     Scaffold(
         topBar = {

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -120,46 +122,53 @@ fun DevScreen(navController: NavHostController) {
         if (sel != null) {
             DevProjectDetail(sel, onBack = { selectedProject = null }, scaffoldPadding = padding)
         } else {
-            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-                SectionCard(title = "趋势 · 近 14 天进展记录") {
-                    MiniLineChart(
-                        points = trendPoints,
-                        height = 140.dp,
-                        lineColor = Color(0xFF1E88E5)
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                // 状态筛选
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("全部", "进行中", "暂停", "已完成").forEach { s ->
-                        FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text(s) })
+            // 整页一个 LazyColumn：趋势、筛选、项目列表一起滚动
+            val filtered = projects.filter { filter == "全部" || it.status == filter }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    SectionCard(title = "趋势 · 近 14 天进展记录") {
+                        MiniLineChart(
+                            points = trendPoints,
+                            height = 140.dp,
+                            lineColor = Color(0xFF1E88E5)
+                        )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-
-                val filtered = projects.filter { filter == "全部" || it.status == filter }
+                item {
+                    // 状态筛选
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("全部", "进行中", "暂停", "已完成").forEach { s ->
+                            FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text(s) })
+                        }
+                    }
+                }
                 if (filtered.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Text("📦", fontSize = MaterialTheme.typography.headlineMedium.fontSize)
                             Text("暂无项目", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                             Text("点右上 + 添加第一个项目", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(filtered) { p ->
-                            ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { selectedProject = p }) {
-                                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(p.name, fontWeight = FontWeight.Bold)
-                                        if (p.desc.isNotBlank()) Text(p.desc, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
-                                        Text(p.status, style = MaterialTheme.typography.labelSmall,
-                                            color = when (p.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
-                                    }
-                                    IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevProject(p); if (selectedProject?.id == p.id) selectedProject = null } } }) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red)
-                                    }
+                    items(filtered) { p ->
+                        ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { selectedProject = p }) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.name, fontWeight = FontWeight.Bold)
+                                    if (p.desc.isNotBlank()) Text(p.desc, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
+                                    Text(p.status, style = MaterialTheme.typography.labelSmall,
+                                        color = when (p.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
+                                }
+                                IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevProject(p); if (selectedProject?.id == p.id) selectedProject = null } } }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red)
                                 }
                             }
                         }
@@ -194,68 +203,86 @@ fun DevScreen(navController: NavHostController) {
 
     val doneCount = tasks.count { it.done }
 
-    Column(Modifier.fillMaxSize().padding(scaffoldPadding).padding(16.dp)) {
-        ThemedCard(contentPadding = PaddingValues(0.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(current.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                if (current.desc.isNotBlank()) Text(current.desc, color = styleTokens().body)
-                Spacer(Modifier.height(4.dp))
-                Row {
-                    Text("状态: ", style = MaterialTheme.typography.labelMedium)
-                    Text(current.status, fontWeight = FontWeight.Bold,
-                        color = when (current.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
-                    Spacer(Modifier.height(12.dp))
-                    Text("任务: $doneCount/${tasks.size}", style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { showEditProject = true }) { Text("编辑") }
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("任务清单", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { showAddTask = true }) { Text("+ 任务") }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(220.dp)) {
-            items(tasks) { t ->
-                ThemedCard(contentPadding = PaddingValues(0.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertDevTask(t.copy(done = !t.done)) } }) {
-                            Icon(if (t.done) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null,
-                                tint = if (t.done) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary)
-                        }
-                        Text(t.content, modifier = Modifier.weight(1f),
-                            color = if (t.done) Color.Gray else styleTokens().title)
-                        Text(t.priority, style = MaterialTheme.typography.labelSmall, color = when(t.priority){"高"->Color.Red;"低"->Color.Gray;else->Color.Unspecified})
-                        IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevTask(t) } } }) {
-                            Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red)
-                        }
+    // 整页用一个 LazyColumn：之前是「固定 220dp 任务列表 + 另一个 LazyColumn」，
+    // 任务多了以后进展备注会被挤成很窄的一条，还出现两个独立的滚动区。
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(scaffoldPadding).padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            ThemedCard(contentPadding = PaddingValues(0.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(current.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    if (current.desc.isNotBlank()) Text(current.desc, color = styleTokens().body)
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("状态: ", style = MaterialTheme.typography.labelMedium)
+                        Text(current.status, fontWeight = FontWeight.Bold,
+                            color = when (current.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
+                        Spacer(Modifier.width(12.dp))
+                        Text("任务: $doneCount/${tasks.size}", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { showEditProject = true }) { Text("编辑") }
                     }
                 }
             }
-            if (tasks.isEmpty()) item { Text("暂无任务，点 + 任务添加", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("进展备注", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { showAddProgress = true }) { Text("+ 备注") }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("任务清单", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showAddTask = true }) { Text("+ 任务") }
+            }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(progress) { p ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("· ${DateUtils.formatDate(p.date)} — ${p.content}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { editingProgress = p }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", modifier = Modifier.height(18.dp)) }
+        items(tasks) { t ->
+            ThemedCard(contentPadding = PaddingValues(0.dp)) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertDevTask(t.copy(done = !t.done)) } }) {
+                        Icon(if (t.done) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null,
+                            tint = if (t.done) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary)
+                    }
+                    Text(t.content, modifier = Modifier.weight(1f),
+                        color = if (t.done) Color.Gray else styleTokens().title)
+                    Text(t.priority, style = MaterialTheme.typography.labelSmall, color = when(t.priority){"高"->Color.Red;"低"->Color.Gray;else->Color.Unspecified})
+                    IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevTask(t) } } }) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red)
+                    }
+                }
+            }
+        }
+        if (tasks.isEmpty()) {
+            item { Text("暂无任务，点 + 任务添加", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("进展备注", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showAddProgress = true }) { Text("+ 备注") }
+            }
+        }
+        items(progress) { p ->
+            ThemedCard(contentPadding = PaddingValues(0.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(DateUtils.formatDate(p.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                        Text(p.content, style = MaterialTheme.typography.bodySmall, color = styleTokens().title)
+                    }
+                    IconButton(onClick = { editingProgress = p }) {
+                        Icon(Icons.Filled.Edit, contentDescription = "编辑", modifier = Modifier.size(18.dp))
+                    }
                     IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevProgress(p) } } }) {
-                        Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.height(18.dp))
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.size(18.dp))
                     }
                 }
             }
-            if (progress.isEmpty()) item { Text("暂无进展备注", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+        if (progress.isEmpty()) {
+            item { Text("暂无进展备注", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 
     if (showAddTask) DevTaskAddDialog({ showAddTask = false }) { scope.launch { AppGraph.database.selfDao().upsertDevTask(DevTask(projectId = project.id, content = it.content, priority = it.priority)) }; showAddTask = false }
@@ -274,7 +301,7 @@ fun DevScreen(navController: NavHostController) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initial == null) "添加项目" else "编辑项目") },
         text = { Column {
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("描述") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("描述") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
             Row { TextButton(onClick = { expanded = true }) { Text("状态: $status") }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     listOf("进行中","暂停","已完成").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { status = it; expanded = false }) }
@@ -291,7 +318,7 @@ fun DevScreen(navController: NavHostController) {
     var expanded by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("添加任务") },
         text = { Column {
-            OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("任务内容") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("任务内容") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
             Row { TextButton(onClick = { expanded = true }) { Text("优先级: $priority") }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     listOf("高","中","低").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { priority = it; expanded = false }) }
@@ -311,7 +338,7 @@ fun DevScreen(navController: NavHostController) {
         title = { Text(if (initial == null) "添加进展备注" else "编辑进展备注") },
         text = {
             Column {
-                OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("备注内容") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("备注内容") }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 8)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { showDatePicker = true }) { Text("更改") }

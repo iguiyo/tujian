@@ -186,7 +186,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                                     localTopP = topP.toFloatOrNull() ?: 0.9f,
                                     localTopK = (topK.toIntOrNull() ?: 40).coerceIn(1, 200),
                                     localRepeatPenalty = repeatPenalty.toFloatOrNull() ?: 1.1f,
-                                    localMaxTokens = (maxTokens.toIntOrNull() ?: 512).coerceIn(64, 4096)
+                                    localMaxTokens = (maxTokens.toIntOrNull() ?: 512).coerceIn(64, 1024)
                                 )
                             }
                         }

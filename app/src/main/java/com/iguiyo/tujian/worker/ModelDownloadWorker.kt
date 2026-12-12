@@ -44,6 +44,8 @@ class ModelDownloadWorker(
         val expectedSha = inputData.getString("sha256").orEmpty()
         val quantization = inputData.getString("quantization").orEmpty()
         val paramSize = inputData.getString("paramSize").orEmpty()
+        val mmprojUrl = inputData.getString("mmprojUrl").orEmpty()
+        val mmprojFile = inputData.getString("mmprojFile").orEmpty()
 
         android.util.Log.i("ModelDownloadWorker", "▶ 开始下载: $displayName")
         android.util.Log.i("ModelDownloadWorker", "  url=$url")
@@ -60,7 +62,8 @@ class ModelDownloadWorker(
         }
 
         if (target.exists() && target.length() > 0) {
-            saveModel(target, displayName, url, expectedSha, quantization, paramSize)
+            val modelId = saveModel(target, displayName, url, expectedSha, quantization, paramSize)
+            ensureMmproj(modelId, mmprojUrl, mmprojFile, workName, displayName, canShowNotification = false)
             ModelDownloadManager.update(workName) {
                 it.copy(
                     status = DownloadStatus.COMPLETED,
@@ -91,7 +94,8 @@ class ModelDownloadWorker(
                 FileUtils.copyFile(part, target)
                 part.delete()
             }
-            saveModel(target, displayName, url, expectedSha, quantization, paramSize)
+            val modelId = saveModel(target, displayName, url, expectedSha, quantization, paramSize)
+            ensureMmproj(modelId, mmprojUrl, mmprojFile, workName, displayName, canShowNotification)
             ModelDownloadManager.update(workName) {
                 it.copy(
                     status = DownloadStatus.COMPLETED,
@@ -118,25 +122,59 @@ class ModelDownloadWorker(
         sha: String,
         quantization: String,
         paramSize: String
-    ) {
+    ): Long? {
         val existing = withContext(Dispatchers.IO) {
             AppGraph.modelRepository.modelsSnapshot().firstOrNull { it.filePath == file.absolutePath }
         }
-        if (existing == null) {
-            withContext(Dispatchers.IO) {
-                AppGraph.modelRepository.add(
-                    LocalModelInfo(
-                        displayName = displayName,
-                        fileName = file.name,
-                        filePath = file.absolutePath,
-                        sizeBytes = file.length(),
-                        sha256 = sha.takeIf { it.isNotBlank() },
-                        sourceUrl = url,
-                        quantization = quantization,
-                        paramSize = paramSize,
-                        verified = sha.isNotBlank()
-                    )
+        if (existing != null) return existing.id
+        return withContext(Dispatchers.IO) {
+            AppGraph.modelRepository.add(
+                LocalModelInfo(
+                    displayName = displayName,
+                    fileName = file.name,
+                    filePath = file.absolutePath,
+                    sizeBytes = file.length(),
+                    sha256 = sha.takeIf { it.isNotBlank() },
+                    sourceUrl = url,
+                    quantization = quantization,
+                    paramSize = paramSize,
+                    verified = sha.isNotBlank()
                 )
+            )
+        }
+    }
+
+    /**
+     * 下载视觉模型的 mmproj 伴随文件并绑定到模型记录。
+     * 失败不影响主模型：仅在 DownloadState 上留一条提示，用户可稍后在模型管理中手动指定。
+     */
+    private suspend fun ensureMmproj(
+        modelId: Long?,
+        mmprojUrl: String,
+        mmprojFile: String,
+        workName: String,
+        displayName: String,
+        canShowNotification: Boolean
+    ) {
+        if (modelId == null || mmprojUrl.isBlank() || mmprojFile.isBlank()) return
+        runCatching {
+            val dir = FileUtils.dir(applicationContext, FileUtils.DIR_MODELS)
+            val target = File(dir, mmprojFile)
+            if (!target.exists() || target.length() == 0L) {
+                val part = File(dir, "$mmprojFile.part")
+                download(mmprojUrl, part, workName, "$displayName · mmproj", canShowNotification)
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) {
+                    FileUtils.copyFile(part, target)
+                    part.delete()
+                }
+            }
+            withContext(Dispatchers.IO) {
+                AppGraph.modelRepository.setMmproj(modelId, target.absolutePath)
+            }
+        }.onFailure { e ->
+            ModelDownloadManager.update(workName) {
+                it.copy(error = "mmproj 下载失败：${e.message}（主模型已完成，可在模型管理中手动指定 mmproj）")
             }
         }
     }
@@ -162,7 +200,15 @@ class ModelDownloadWorker(
             val append = code == HttpURLConnection.HTTP_PARTIAL
             if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
                 connection.disconnect()
-                throw IOException("下载失败，HTTP $code")
+                // 404 基本都是仓库或文件名对不上，给出可操作提示，而不是只报 HTTP 码
+                throw IOException(
+                    when (code) {
+                        404 -> "HTTP 404：仓库或文件名不存在，请在下载页用「从仓库获取文件列表」核对，或切换下载源"
+                        401, 403 -> "HTTP $code：该仓库需要授权或未公开"
+                        429 -> "HTTP 429：请求过于频繁，请稍后重试"
+                        else -> "下载失败，HTTP $code"
+                    }
+                )
             }
             if (!append) {
                 existing = 0L

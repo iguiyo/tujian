@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import com.iguiyo.tujian.data.db.entity.*
 import kotlinx.coroutines.flow.Flow
 
@@ -36,7 +37,9 @@ interface SelfDao {
     // ===== 开发项目 =====
     @Query("SELECT * FROM self_dev_project ORDER BY status ASC, createdAt DESC")
     fun devProjects(): Flow<List<DevProject>>
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // 项目是 task/progress 的父表（外键 CASCADE）。这里必须用 @Upsert（UPDATE 优先），
+    // 不能用 @Insert(REPLACE)：REPLACE 会先删除旧行再插入，导致子表被级联清空。
+    @Upsert
     suspend fun upsertDevProject(p: DevProject): Long
     @Delete suspend fun deleteDevProject(p: DevProject)
     @Query("SELECT * FROM self_dev_task WHERE projectId = :pid ORDER BY done ASC, priority ASC, createdAt ASC")
@@ -95,7 +98,8 @@ interface SelfDao {
     fun games(): Flow<List<GameItem>>
     @Query("SELECT * FROM self_game")
     suspend fun gamesWithoutFlow(): List<GameItem>
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // 同上：游戏是游玩记录的父表，编辑游戏不能把记录级联删掉
+    @Upsert
     suspend fun upsertGame(g: GameItem): Long
     @Delete suspend fun deleteGame(g: GameItem)
     @Query("SELECT * FROM self_game_record WHERE gameId = :gid ORDER BY date DESC")

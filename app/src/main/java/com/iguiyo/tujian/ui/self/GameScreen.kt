@@ -118,53 +118,58 @@ fun GameScreen(navController: NavHostController) {
             IconButton(onClick = { showAddGame = true }) { Icon(Icons.Filled.Add, contentDescription = "添加游戏") }
         }) }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            // 本周汇总
-            ThemedCard(contentPadding = PaddingValues(0.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("本周游戏时长", style = MaterialTheme.typography.labelMedium, color = styleTokens().body)
-                    Text("${"%.1f".format(weekTotalHr)} 小时 ($weekTotalMin 分钟)", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        // 整页一个 LazyColumn：汇总、趋势、列表一起滚动（与「健身打卡」一致）
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                ThemedCard(contentPadding = PaddingValues(0.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("本周游戏时长", style = MaterialTheme.typography.labelMedium, color = styleTokens().body)
+                        Text("${"%.1f".format(weekTotalHr)} 小时 ($weekTotalMin 分钟)", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            SectionCard(title = "趋势 · 近 7 天时长（分钟）") {
-                MiniLineChart(
-                    points = trendPoints,
-                    height = 150.dp,
-                    lineColor = Color(0xFF6D4C41)
-                )
+            item {
+                SectionCard(title = "趋势 · 近 7 天时长（分钟）") {
+                    MiniLineChart(
+                        points = trendPoints,
+                        height = 150.dp,
+                        lineColor = Color(0xFF6D4C41)
+                    )
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Text("游戏列表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(gameStats) { (game, mins) ->
-                    val pct = if (weekTotalMin > 0) mins * 100.0 / weekTotalMin else 0.0
-                    ThemedCard(
-                        contentPadding = PaddingValues(0.dp),
-                        onClick = { selectedGame = game }
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(game.emoji, Modifier.padding(end = 6.dp))
-                                Text(game.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Text("${mins}分钟 · ${"%.0f".format(pct)}%", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
-                                IconButton(onClick = { editingGame = game }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", Modifier.size(20.dp)) }
-                                IconButton(onClick = { confirmDelete = game }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
-                            }
-                            Box(Modifier.fillMaxWidth().height(4.dp).background(Color.LightGray, RoundedCornerShape(2.dp))) {
-                                Box(
-                                    Modifier.fillMaxWidth((pct.coerceIn(0.0, 100.0) / 100.0).toFloat()).height(4.dp)
-                                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
-                                )
-                            }
+            item {
+                Text("游戏列表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            items(gameStats) { (game, mins) ->
+                val pct = if (weekTotalMin > 0) mins * 100.0 / weekTotalMin else 0.0
+                ThemedCard(
+                    contentPadding = PaddingValues(0.dp),
+                    onClick = { selectedGame = game }
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(game.emoji, Modifier.padding(end = 6.dp))
+                            Text(game.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("${mins}分钟 · ${"%.0f".format(pct)}%", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                            IconButton(onClick = { editingGame = game }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", Modifier.size(20.dp)) }
+                            IconButton(onClick = { confirmDelete = game }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
+                        }
+                        Box(Modifier.fillMaxWidth().height(4.dp).background(Color.LightGray, RoundedCornerShape(2.dp))) {
+                            Box(
+                                Modifier.fillMaxWidth((pct.coerceIn(0.0, 100.0) / 100.0).toFloat()).height(4.dp)
+                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                            )
                         }
                     }
                 }
-                if (games.isEmpty()) {
-                    item {
-                        Text("还没有游戏，点右上角 + 添加", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            }
+            if (games.isEmpty()) {
+                item {
+                    Text("还没有游戏，点右上角 + 添加", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -210,48 +215,51 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
             IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "编辑游戏") }
         }) }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            // 汇总卡
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("本周", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
-                        Text("$weekMin 分钟", fontWeight = FontWeight.Bold)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("本周", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                            Text("$weekMin 分钟", fontWeight = FontWeight.Bold)
+                        }
                     }
-                }
-                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("近30天", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
-                        Text("$monthMin 分钟", fontWeight = FontWeight.Bold)
+                    ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("近30天", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                            Text("$monthMin 分钟", fontWeight = FontWeight.Bold)
+                        }
                     }
-                }
-                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("总记录", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
-                        Text("${records.size}", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Text("游玩记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(records) { r ->
-                    ThemedCard(contentPadding = PaddingValues(0.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(DateUtils.formatDate(r.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
-                                Text("${r.durationMin} 分钟", fontWeight = FontWeight.Medium)
-                                if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
-                            }
-                            IconButton(onClick = { editingRecord = r }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", Modifier.size(20.dp)) }
-                            IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteGameRecord(r) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
+                    ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("总记录", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                            Text("${records.size}", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                if (records.isEmpty()) {
-                    item { Text("还没有记录，点右上角 + 添加", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            item {
+                Text("游玩记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            items(records) { r ->
+                ThemedCard(contentPadding = PaddingValues(0.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(DateUtils.formatDate(r.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                            Text("${r.durationMin} 分钟", fontWeight = FontWeight.Medium)
+                            if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
+                        }
+                        IconButton(onClick = { editingRecord = r }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", Modifier.size(20.dp)) }
+                        IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteGameRecord(r) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
+                    }
                 }
+            }
+            if (records.isEmpty()) {
+                item { Text("还没有记录，点右上角 + 添加", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -294,7 +302,7 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initial == null) "添加游玩记录" else "编辑游玩记录") },
         text = { Column {
             OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("时长（分钟）") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注（段位/结果/感受等）") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注（段位/结果/感受等）") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f))
                 TextButton(onClick = { showDatePicker = true }) { Text("更改") }

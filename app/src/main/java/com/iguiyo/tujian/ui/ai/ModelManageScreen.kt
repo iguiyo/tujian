@@ -78,6 +78,7 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
     var loadTarget by remember { mutableStateOf<LocalModelInfo?>(null) }
     var loadReport by remember { mutableStateOf<HardwareReport?>(null) }
     var hashResult by remember { mutableStateOf<String?>(null) }
+    var mmprojTarget by remember { mutableStateOf<LocalModelInfo?>(null) }
 
     fun performLoad(model: LocalModelInfo) {
         scope.launch {
@@ -130,6 +131,34 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                 }
             }
             context.toast("模型导入完成")
+        }
+    }
+
+    // 为视觉模型手动指定 mmproj 投影器（下载链路之外的兜底入口）
+    val mmprojLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val target = mmprojTarget
+        mmprojTarget = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val displayName = FileUtils.displayName(context, uri)
+                    val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                        .ifBlank { "mmproj_${System.currentTimeMillis()}.gguf" }
+                    val file = File(FileUtils.dir(context, FileUtils.DIR_MODELS), safeName)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(file).use { output -> input.copyTo(output) }
+                    }
+                    if (!file.exists() || file.length() == 0L) return@runCatching false
+                    AppGraph.modelRepository.setMmproj(target.id, file.absolutePath)
+                    true
+                }.getOrDefault(false)
+            }
+            context.toast(
+                if (ok) "已绑定 mmproj，重新加载该模型后即可看图" else "mmproj 绑定失败"
+            )
         }
     }
 
@@ -247,6 +276,14 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                    if (!model.mmprojPath.isNullOrBlank()) {
+                                        Spacer(Modifier.size(6.dp))
+                                        Text(
+                                            "视觉",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
                                 }
                                 Text(
                                     listOfNotNull(
@@ -278,6 +315,19 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                                             onClick = { menuOpen = false; requestLoad(model) }
                                         )
                                     }
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (model.mmprojPath.isNullOrBlank()) "指定 mmproj（视觉）"
+                                                else "更换 mmproj"
+                                            )
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            mmprojTarget = model
+                                            mmprojLauncher.launch(arrayOf("*/*"))
+                                        }
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("校验 SHA-256") },
                                         onClick = {

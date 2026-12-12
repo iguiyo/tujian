@@ -230,7 +230,7 @@ private fun FitnessAddDialog(year: Int, month: Int, day: Int, onDismiss: () -> U
             OutlinedTextField(value = reps, onValueChange = { reps = it }, label = { Text("次数/重量") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("时长（分钟）") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = distance, onValueChange = { distance = it }, label = { Text("距离（km）") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
         } },
         confirmButton = { TextButton(onClick = {
             onSave(FitnessLog(

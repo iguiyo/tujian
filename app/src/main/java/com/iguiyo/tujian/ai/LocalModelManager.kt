@@ -16,6 +16,12 @@ import java.io.File
 
 private const val TAG = "LocalModelMgr"
 
+/** 单次请求最多送入的图片数（手机端内存与上下文都有限） */
+private const val MAX_VISION_IMAGES = 2
+
+/** 每张图片占用的 token 预算，与 native 层 kImageMaxTokens 保持一致 */
+private const val VISION_IMAGE_TOKENS = 256
+
 enum class RuntimeStatus { IDLE, LOADING, LOADED }
 
 /** 本地模型运行状态（仅内存态，不落库） */
@@ -69,13 +75,25 @@ class LocalModelManager(
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         // 低配设备上下文 1024~2048；prompt 超长时由 JNI 侧按 token 裁剪，不会顶爆 KV cache
         val contextSize = settings.localContextSize.coerceIn(512, 2048)
+        // 视觉模型需要 mmproj 投影器；文件不存在时按纯文本加载
+        val info = withContext(Dispatchers.IO) {
+            runCatching {
+                com.iguiyo.tujian.AppGraph.modelRepository.modelsSnapshot()
+            }.getOrNull()?.firstOrNull { it.id == modelId }
+        }
+        val mmprojPath = info?.mmprojPath?.takeIf { it.isNotBlank() && File(it).exists() }
         val ok = withContext(Dispatchers.Default) {
-            runCatching { engine.load(modelPath, contextSize, threads) }.getOrDefault(false)
+            runCatching { engine.loadWithMmproj(modelPath, mmprojPath, contextSize, threads) }
+                .getOrDefault(false)
         }
         _state.value = if (ok) {
-            run {
-                val repo = com.iguiyo.tujian.AppGraph.modelRepository
-                loadedModel = repo.modelsSnapshot().firstOrNull { it.id == modelId }
+            loadedModel = info ?: withContext(Dispatchers.IO) {
+                runCatching {
+                    com.iguiyo.tujian.AppGraph.modelRepository.modelsSnapshot()
+                }.getOrNull()?.firstOrNull { it.id == modelId }
+            }
+            if (mmprojPath != null && !engine.visionReady) {
+                Log.w(TAG, "mmproj 已指定但视觉未启用，可能是 mmproj 与主模型不匹配")
             }
             RuntimeState(RuntimeStatus.LOADED, modelId, modelName)
         } else {
@@ -127,13 +145,21 @@ class LocalModelManager(
         }
 
         val contextSize = settings.localContextSize.coerceIn(512, 2048)
-        val maxTokens = settings.localMaxTokens.coerceIn(32, 256)
+        val maxTokens = settings.localMaxTokens.coerceIn(32, 1024)
         val supportsThinking = ModelCapabilities.isThinkingModel(loadedModel)
         val keepThinking = supportsThinking && enableThinking
+        // 只有 mmproj 真正加载成功时才会把图像交给 native；否则图片退化为文字占位
+        val visionActive = engine.visionReady
+        val images = if (visionActive) collectVisionImages(turns) else emptyList()
         val prompt = buildPrompt(
-            turns, systemPrompt, contextSize, maxTokens, supportsThinking, enableThinking
+            turns, systemPrompt, contextSize, maxTokens, supportsThinking, enableThinking,
+            visionActive, images.size
         )
-        Log.i(TAG, "generate: prompt=${prompt.length}char ctx=$contextSize maxTokens=$maxTokens")
+        Log.i(
+            TAG,
+            "generate: prompt=${prompt.length}char ctx=$contextSize maxTokens=$maxTokens " +
+                "vision=$visionActive images=${images.size}"
+        )
 
         val params = GenParams(
             maxTokens = maxTokens,
@@ -144,7 +170,10 @@ class LocalModelManager(
         )
 
         val result = runCatching {
-            withContext(Dispatchers.Default) { engine.generate(prompt, params) }
+            withContext(Dispatchers.Default) {
+                if (images.isEmpty()) engine.generate(prompt, params)
+                else engine.generate(prompt, images, params)
+            }
         }
         if (result.isFailure) {
             Log.e(TAG, "generate: engine 调用失败", result.exceptionOrNull())
@@ -155,7 +184,13 @@ class LocalModelManager(
         val text = sanitizeOutput(raw, keepThinking)
         if (text.isBlank()) {
             Log.w(TAG, "generate: 清理后为空，raw=${raw.take(100)}")
-            throw IllegalStateException("模型返回空内容，可能 prompt 过长或模型损坏")
+            throw IllegalStateException(
+                if (images.isNotEmpty()) {
+                    "模型没有返回内容：图片占用了太多上下文，请减少图片数量或调大「上下文长度」"
+                } else {
+                    "模型返回空内容，可能 prompt 过长或模型损坏"
+                }
+            )
         }
         Log.i(TAG, "generate: raw=${raw.length}char → cleaned=${text.length}char")
 
@@ -174,6 +209,9 @@ class LocalModelManager(
     /**
      * ChatML 模板（Qwen/Llama 通用）。
      * 按「最近的消息优先」填充，总字符数受 context 预算约束；JNI 侧还会按 token 上限再裁一次。
+     *
+     * 视觉：只有最新一轮用户消息里的图片会真正送进 native（用 mediaMarker 占位），
+     * 历史图片与纯文本模型则退化为「（用户发送了 N 张图片）」文字说明。
      */
     private fun buildPrompt(
         turns: List<ChatTurn>,
@@ -181,7 +219,9 @@ class LocalModelManager(
         contextSize: Int,
         maxTokens: Int,
         supportsThinking: Boolean,
-        enableThinking: Boolean
+        enableThinking: Boolean,
+        visionActive: Boolean,
+        imageCount: Int
     ): String {
         val system = systemPrompt.ifBlank {
             "你是一个中文助手。必须使用简体中文回答，简洁、准确、友好。禁止输出韩文、日文或其他语言。回答要有条理。"
@@ -190,30 +230,48 @@ class LocalModelManager(
         } else {
             ""
         }
-        // 预留 64 个 token 给 ChatML 结构，其余留给对话内容
-        val tokenBudget = (contextSize - maxTokens - 64).coerceAtLeast(128)
+        // 预留 64 个 token 给 ChatML 结构、图像 token 也给文字让位
+        val tokenBudget = (contextSize - maxTokens - 64 - imageCount * VISION_IMAGE_TOKENS)
+            .coerceAtLeast(128)
         // 中文约 1 token/字，这里按 2 字/token 放宽，最终由 JNI 按 token 精确裁剪
         val charBudget = (tokenBudget * 2).coerceAtMost(2400)
 
         val picked = ArrayList<ChatTurn>()
+        val pickedImageCounts = ArrayList<Int>()
         var used = system.length
         for (turn in turns.asReversed()) {
             val text = cleanTurnText(turn.content)
-            if (text.isEmpty()) continue
+            if (text.isEmpty() && !turn.hasImages) continue
             val remain = charBudget - used
             if (remain <= 0) break
             val capped = if (text.length > remain) text.take(remain) else text
             picked.add(turn.copy(content = capped, parts = emptyList()))
+            pickedImageCounts.add(turn.parts.count { it is MessagePart.VisionImage })
             used += capped.length + 16
         }
         picked.reverse()
+        pickedImageCounts.reverse()
+
+        // 只有最新一轮用户消息才带真图
+        val lastUserIdx = picked.indexOfLast { it.role == "user" }
 
         val sb = StringBuilder()
         sb.append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
-        picked.forEach { turn ->
+        picked.forEachIndexed { idx, turn ->
+            val nImg = pickedImageCounts.getOrElse(idx) { 0 }
             sb.append("<|im_start|>").append(turn.role).append("\n")
-                .append(turn.content)
-                .append("<|im_end|>\n")
+            if (nImg > 0) {
+                if (visionActive && idx == lastUserIdx && imageCount > 0) {
+                    // native 会把每个 media marker 替换成一张图片
+                    repeat(minOf(nImg, imageCount)) {
+                        sb.append(LlamaNative.mediaMarker).append('\n')
+                    }
+                } else {
+                    sb.append("（用户发送了 ").append(nImg).append(" 张图片）\n")
+                }
+            }
+            sb.append(turn.content)
+            sb.append("<|im_end|>\n")
         }
         sb.append("<|im_start|>assistant\n")
         if (supportsThinking) {
@@ -221,6 +279,31 @@ class LocalModelManager(
             sb.append(if (enableThinking) "<think>\n" else "<think>\n\n</think>\n")
         }
         return sb.toString()
+    }
+
+    /**
+     * 取最新一轮用户消息里的图片（含 data URL 的 base64 解码）。
+     * 只发最新一轮：历史图片既耗 token 又对当前问题帮助有限。
+     */
+    private fun collectVisionImages(turns: List<ChatTurn>): List<ByteArray> {
+        val last = turns.lastOrNull() ?: return emptyList()
+        if (last.role != "user") return emptyList()
+        return last.parts.filterIsInstance<MessagePart.VisionImage>()
+            .take(MAX_VISION_IMAGES)
+            .mapNotNull { decodeBase64DataUrl(it.base64DataUrl) }
+    }
+
+    /** 把 `data:image/jpeg;base64,xxxx` 解码成原始字节；失败返回 null */
+    private fun decodeBase64DataUrl(dataUrl: String): ByteArray? {
+        val raw = if (dataUrl.startsWith("data:")) {
+            dataUrl.substringAfter("base64,", "")
+        } else {
+            dataUrl
+        }
+        if (raw.isBlank()) return null
+        return runCatching {
+            android.util.Base64.decode(raw, android.util.Base64.DEFAULT)
+        }.getOrNull()
     }
 
     private val thinkMarker = Regex("""\[THINK:[\s\S]*?\]""")

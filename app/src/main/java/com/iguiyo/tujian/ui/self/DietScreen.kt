@@ -241,7 +241,7 @@ private fun Long.getDayOfMonth(): Int = Calendar.getInstance().apply { timeInMil
             }
             OutlinedTextField(value = foodName, onValueChange = { foodName = it }, label = { Text("食物名称") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("数量（如 1 碗、2 个）") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
         } },
         confirmButton = { TextButton(onClick = { if (foodName.isNotBlank()) onSave(DietLog(date = getDayStart(y, m, d), meal = meal.key, foodName = foodName, amount = amount, note = note)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })

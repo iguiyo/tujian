@@ -11,12 +11,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -25,6 +29,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,7 +57,9 @@ import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.FileUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -74,6 +81,42 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
     var sha256 by remember { mutableStateOf("") }
     var quantization by remember { mutableStateOf("Q4_K_M") }
     var paramSize by remember { mutableStateOf("0.5B") }
+    var mmprojFile by remember { mutableStateOf("") }
+    var filesLoading by remember { mutableStateOf(false) }
+    var repoFiles by remember { mutableStateOf<List<String>?>(null) }
+
+    /** 从仓库拉取 .gguf 列表：避免手写文件名与仓库实际文件不匹配导致 404 */
+    fun fetchRepoFiles() {
+        if (filesLoading) return
+        filesLoading = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { ModelRepoBrowser.listGguf(repo, source) }
+            }
+            filesLoading = false
+            result.onSuccess { list ->
+                if (list.isEmpty()) context.toast("该仓库里没有 .gguf 文件")
+                else repoFiles = list
+            }.onFailure {
+                context.toast(it.message ?: "获取文件列表失败")
+            }
+        }
+    }
+
+    fun startDownload() {
+        ModelDownloadManager.start(
+            context = context,
+            source = source,
+            repoOrUrl = repo.trim(),
+            fileName = fileName.trim(),
+            displayName = displayName.trim().ifBlank { fileName.trim() },
+            sha256 = sha256.trim().takeIf { it.isNotBlank() },
+            quantization = quantization.trim(),
+            paramSize = paramSize.trim(),
+            mmprojFile = mmprojFile.trim()
+        )
+        context.toast("已加入下载队列，可在通知栏查看进度")
+    }
 
     Scaffold(
         topBar = {
@@ -85,6 +128,26 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                     }
                 }
             )
+        },
+        // 固定底部按钮：选完推荐模型直接点这里，不用再滑到页面底部
+        bottomBar = {
+            Surface(tonalElevation = 3.dp) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text(
+                        if (repo.isBlank()) "先填仓库或选一个推荐模型"
+                        else "$repo${if (mmprojFile.isNotBlank()) " ＋ mmproj" else ""}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        enabled = repo.isNotBlank() && fileName.isNotBlank(),
+                        onClick = { startDownload() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("开始下载") }
+                }
+            }
         }
     ) { padding ->
         Column(
@@ -95,6 +158,41 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 下载任务放最上面：一进页面就能看到进度/失败原因，不用往下翻
+            if (states.isNotEmpty()) {
+                Text(
+                    "下载任务",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                states.values.forEach { state ->
+                    DownloadItem(
+                        state = state,
+                        onPause = { ModelDownloadManager.pause(context, state.workName) },
+                        onResume = {
+                            ModelDownloadManager.enqueue(
+                                context = context,
+                                url = state.url,
+                                fileName = state.fileName,
+                                displayName = state.displayName,
+                                sha256 = null,
+                                quantization = "",
+                                paramSize = "",
+                                mmprojUrl = state.mmprojUrl,
+                                mmprojFile = state.mmprojFile
+                            )
+                        },
+                        onCancel = {
+                            val part = File(
+                                FileUtils.dir(context, FileUtils.DIR_MODELS),
+                                "${state.fileName}.part"
+                            )
+                            ModelDownloadManager.cancel(context, state.workName, part)
+                        }
+                    )
+                }
+            }
+
             SectionCard(title = "下载源") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -167,7 +265,31 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = mmprojFile,
+                    onValueChange = { mmprojFile = it },
+                    label = { Text("mmproj 文件名（视觉模型可选，留空跳过）") },
+                    placeholder = { Text("mmproj-xxx-f16.gguf") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { fetchRepoFiles() }, enabled = !filesLoading) {
+                        if (filesLoading) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.size(6.dp))
+                        }
+                        Text("从仓库获取文件列表")
+                    }
+                    Text(
+                        "文件名对不上会 404",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 // ★ 丰富的模型推荐区
                 ModelRecommendationPanel(
                     context = context,
@@ -178,74 +300,72 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
                         displayName = pick.displayName
                         paramSize = pick.paramSize
                         quantization = pick.quant
+                        mmprojFile = pick.mmprojFile ?: ""
                         sha256 = ""
+                        // 只在 HuggingFace 上有的仓库，自动切源，避免直接 404
+                        pick.preferredSource?.let { target ->
+                            if (source != target) {
+                                source = target
+                                scope.launch {
+                                    AppGraph.settingsRepository.update {
+                                        it.copy(modelDownloadSource = target.id)
+                                    }
+                                }
+                                context.toast("已切换到 ${target.label}（该仓库只在 HuggingFace 上）")
+                            }
+                        }
                     }
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(
-                    enabled = repo.isNotBlank() && fileName.isNotBlank(),
-                    onClick = {
-                        ModelDownloadManager.start(
-                            context = context,
-                            source = source,
-                            repoOrUrl = repo.trim(),
-                            fileName = fileName.trim(),
-                            displayName = displayName.trim().ifBlank { fileName.trim() },
-                            sha256 = sha256.trim().takeIf { it.isNotBlank() },
-                            quantization = quantization.trim(),
-                            paramSize = paramSize.trim()
-                        )
-                        context.toast("已加入下载队列，可在通知栏查看进度")
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("开始下载") }
                 Text(
                     "任务在后台通过 WorkManager 执行，支持暂停后继续（断点续传）。",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Text(
-                "下载任务",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            if (states.isEmpty()) {
-                Text(
-                    "暂无下载任务",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                states.values.forEach { state ->
-                    DownloadItem(
-                        state = state,
-                        onPause = { ModelDownloadManager.pause(context, state.workName) },
-                        onResume = {
-                            ModelDownloadManager.enqueue(
-                                context = context,
-                                url = state.url,
-                                fileName = state.fileName,
-                                displayName = state.displayName,
-                                sha256 = null,
-                                quantization = "",
-                                paramSize = ""
-                            )
-                        },
-                        onCancel = {
-                            val part = File(
-                                FileUtils.dir(context, FileUtils.DIR_MODELS),
-                                "${state.fileName}.part"
-                            )
-                            ModelDownloadManager.cancel(context, state.workName, part)
-                        }
-                    )
-                }
-            }
             Spacer(Modifier.height(30.dp))
         }
+    }
+
+    // 仓库文件选择：点「主模型」或「mmproj」各自回填，避免手输文件名出错
+    repoFiles?.let { files ->
+        AlertDialog(
+            onDismissRequest = { repoFiles = null },
+            title = { Text("仓库文件（${files.size} 个 .gguf）") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    files.forEach { f ->
+                        val isProj = f.contains("mmproj", ignoreCase = true)
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                f,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            TextButton(onClick = {
+                                if (isProj) {
+                                    mmprojFile = f
+                                } else {
+                                    fileName = f
+                                    if (displayName.isBlank()) displayName = f.removeSuffix(".gguf")
+                                }
+                            }) { Text(if (isProj) "mmproj" else "主模型") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { repoFiles = null }) { Text("完成") }
+            }
+        )
     }
 }
 
@@ -295,12 +415,22 @@ private fun DownloadItem(
 
 // ========== 模型推荐面板 ==========
 
+/** 推荐列表默认展示的条数，其余折叠，避免页面过长 */
+private const val COMPACT_MODEL_COUNT = 4
+
 private data class ModelPick(
     val repo: String,
     val file: String,
     val displayName: String,
     val paramSize: String,
-    val quant: String
+    val quant: String,
+    /** 视觉模型的多模态投影器文件名，下载时会一并拉取并绑定 mmprojPath */
+    val mmprojFile: String? = null,
+    /**
+     * 该仓库只在某个源上存在（如 ggml-org / bartowski / openbmb 只在 HuggingFace，
+     * 魔搭上没有同名仓库），选中时自动切源，避免一上来就 404。
+     */
+    val preferredSource: ModelSource? = null
 )
 
 private val RECOMMENDED_MODELS = listOf(
@@ -329,6 +459,20 @@ private val RECOMMENDED_MODELS = listOf(
     // DeepSeek R1 推理系列（中文推理）
     ModelPick("unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF", "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf", "DeepSeek R1 1.5B (思考)", "1.5B", "Q4_K_M"),
     ModelPick("unsloth/DeepSeek-R1-Distill-Qwen-7B-GGUF", "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf", "DeepSeek R1 7B (思考·大)", "7B", "Q4_K_M"),
+)
+
+// 视觉 / 多模态模型：主模型 + mmproj 伴随文件会一并下载并绑定，
+// 下载完成后模型会被标记为 Vision（支持图片输入）。
+// 注：文件名随上游仓库可能微调，若提示 404 请用上方「从仓库获取文件列表」核对，
+//     或切换下载源；mmproj 拉取失败不影响主模型使用。
+private val RECOMMENDED_VISION_MODELS = listOf(
+    // Qwen2-VL（llama.cpp 官方转换，文件名稳定）
+    ModelPick("ggml-org/Qwen2-VL-2B-Instruct-GGUF", "Qwen2-VL-2B-Instruct-Q4_K_M.gguf", "Qwen2-VL 2B (视觉·轻量)", "2B", "Q4_K_M", "mmproj-Qwen2-VL-2B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
+    ModelPick("ggml-org/Qwen2-VL-7B-Instruct-GGUF", "Qwen2-VL-7B-Instruct-Q4_K_M.gguf", "Qwen2-VL 7B (视觉·高质量)", "7B", "Q4_K_M", "mmproj-Qwen2-VL-7B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
+    // Qwen2.5-VL（更强图文理解）
+    ModelPick("bartowski/Qwen2.5-VL-3B-Instruct-GGUF", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 3B (视觉推荐)", "3B", "Q4_K_M", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
+    // MiniCPM-V（轻量视觉，中文友好；官方 GGUF 采用 ggml-model-* 命名）
+    ModelPick("openbmb/MiniCPM-V-2_6-gguf", "ggml-model-Q4_K_M.gguf", "MiniCPM-V 2.6 (视觉·中文)", "8B", "Q4_K_M", "mmproj-model-f16.gguf", ModelSource.HF_MIRROR),
 )
 
 @Composable
@@ -361,45 +505,96 @@ private fun ModelRecommendationPanel(
         Text("快速选择（点一下填入）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
 
-        // 按 RAM 推荐优先显示
+        // 按 RAM 推荐优先显示；默认只列前几项，避免页面过长要一直下滑
         val sorted = RECOMMENDED_MODELS.sortedByDescending { it.paramSize == recommendedSize }
+        var showAllText by remember { mutableStateOf(false) }
+        val visible = if (showAllText) sorted else sorted.take(COMPACT_MODEL_COUNT)
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            sorted.forEach { pick ->
-                val isRecommended = pick.paramSize == recommendedSize
-                ThemedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    tint = if (isRecommended) MaterialTheme.colorScheme.secondary else null,
-                    onClick = { onPick(pick) },
-                    contentPadding = PaddingValues(0.dp),
-                    radius = 12.dp
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(pick.displayName, fontWeight = FontWeight.Medium, color = styleTokens().title)
-                            Text("${pick.repo.substringAfterLast('/')} · ${pick.quant} · 约 ${estimateSizeMb(pick)}MB",
-                                style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
-                        }
-                        if (isRecommended) {
-                            Text("⭐ 推荐", color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                        } else {
-                            Text("填入", color = styleTokens().body,
-                                style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
+            visible.forEach { pick ->
+                RecommendationRow(pick, recommended = pick.paramSize == recommendedSize) { onPick(pick) }
             }
+        }
+        if (sorted.size > COMPACT_MODEL_COUNT) {
+            TextButton(onClick = { showAllText = !showAllText }) {
+                Text(if (showAllText) "收起" else "展开全部 ${sorted.size} 个文本模型")
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "🖼️ 视觉模型（多模态，可看图）",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "视觉模型由「主模型 + mmproj 投影器」组成，会一并下载并自动绑定；下载完成后模型会显示 Vision 标签，对话中可发送图片。若提示 404，请用上方「从仓库获取文件列表」核对文件名，或切换下载源。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            RECOMMENDED_VISION_MODELS.forEach { pick ->
+                RecommendationRow(pick, recommended = false, vision = true) { onPick(pick) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecommendationRow(
+    pick: ModelPick,
+    recommended: Boolean,
+    vision: Boolean = false,
+    onClick: () -> Unit
+) {
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+        tint = when {
+            vision -> MaterialTheme.colorScheme.tertiary
+            recommended -> MaterialTheme.colorScheme.secondary
+            else -> null
+        },
+        onClick = onClick,
+        contentPadding = PaddingValues(0.dp),
+        radius = 12.dp
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(pick.displayName, fontWeight = FontWeight.Medium, color = styleTokens().title)
+                val sub = buildString {
+                    append(pick.repo.substringAfterLast('/'))
+                    append(" · ")
+                    append(pick.quant)
+                    append(" · 约 ")
+                    append(estimateSizeMb(pick))
+                    append("MB")
+                    if (vision) append(" · 含 mmproj")
+                }
+                Text(sub, style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+            }
+            val (label, color, bold) = when {
+                vision -> Triple("🖼️ 视觉", MaterialTheme.colorScheme.tertiary, true)
+                recommended -> Triple("⭐ 推荐", MaterialTheme.colorScheme.primary, true)
+                else -> Triple("填入", styleTokens().body, false)
+            }
+            Text(
+                label,
+                color = color,
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.labelMedium
+            )
         }
     }
 }
 
 private fun paramSizeToEstMb(size: String): Long = when(size) {
     "0.5B" -> 500; "0.6B" -> 600; "1B" -> 900; "1.5B" -> 1300; "1.7B" -> 1500
-    "2.7B" -> 2200; "3B" -> 2600; "3.8B" -> 3300; "4B" -> 3500; "7B" -> 6000
+    "2B" -> 1900; "2.7B" -> 2200; "3B" -> 2600; "3.8B" -> 3300; "4B" -> 3500
+    "7B" -> 6000; "8B" -> 7000
     else -> 2000
 }
 

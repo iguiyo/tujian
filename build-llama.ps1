@@ -44,6 +44,21 @@ if (-not (Test-Path "$substDrive`cmake")) {
     Write-Host '已存在' -ForegroundColor Gray
 }
 
+# ---------- Step 0.5: 修补 vendor/hash 为动态库 ----------
+# 本机 NDK 是精简版，缺少 llvm-ar / llvm-ranlib，静态库无法打包；
+# mtmd 依赖 vendor::hash，改为 SHARED 后用 clang 直接链接，可正常出包。
+$vendorHash = "$drive`:\app\src\main\cpp\llama.cpp\vendor\hash\CMakeLists.txt"
+if (Test-Path $vendorHash) {
+    $vh = [System.IO.File]::ReadAllText($vendorHash)
+    if ($vh.Contains('add_library(${TARGET} STATIC')) {
+        [System.IO.File]::WriteAllText(
+            $vendorHash,
+            $vh.Replace('add_library(${TARGET} STATIC', 'add_library(${TARGET} SHARED'),
+            $utf8NoBom)
+        Write-Host '  vendor/hash 已改为动态库（NDK 缺 llvm-ar）' -ForegroundColor Gray
+    }
+}
+
 # ---------- Step 1: cmake configure ----------
 Write-Host ''
 Write-Host '[1/6] cmake configure' -ForegroundColor Cyan

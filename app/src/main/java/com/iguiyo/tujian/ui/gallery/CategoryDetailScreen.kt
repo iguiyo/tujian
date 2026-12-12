@@ -155,7 +155,7 @@ fun CategoryDetailScreen(
                                 menuOpen = false
                                 scope.launch {
                                     val sid = withContext(Dispatchers.IO) {
-                                        createGalleryAnalysisSession(category?.name ?: "该栏目", records)
+                                        createGalleryAnalysisSession(category?.name ?: "该栏目", fields, records)
                                     }
                                     navController.navigate(Routes.aiChat(sid))
                                 }
@@ -690,27 +690,53 @@ private fun openMedia(context: android.content.Context, file: File, mimeType: St
     }
 }
 
-/** 创建图鉴 AI 分析会话：把栏目记录拼成 prompt */
-private suspend fun createGalleryAnalysisSession(categoryName: String, records: List<CategoryRecord>): Long {
+/**
+ * 创建图鉴 AI 分析会话：把栏目记录整理成结构化、通用模型可识别的纯文本 prompt。
+ *
+ * 之前的格式是 `日期 · 文本 · 品质 · N 个文件` 一行：字段名、字段值和附件文件名都被
+ * 丢弃，很多模型读不出有效信息（例如只剩「2026-12-10 · 1 个文件」）。这里改为每条记录
+ * 一个带标签的文本块，逐字段列出，保证任意文本模型都能理解。
+ */
+private suspend fun createGalleryAnalysisSession(
+    categoryName: String,
+    fields: List<TemplateField>,
+    records: List<CategoryRecord>
+): Long {
+    val fieldNameById = fields.associate { it.id to it.name }
     val sorted = records.sortedBy { it.recordDate }
     val recordsText = if (sorted.isEmpty()) {
         "（暂无记录）"
     } else {
-        sorted.joinToString("\n") { rec ->
+        sorted.mapIndexed { idx, rec ->
             buildString {
-                append(DateUtils.format(rec.recordDate))
-                rec.values.list.firstOrNull()?.text?.let { append(" · $it") }
-                val qLabel = rec.values.list.mapNotNull { it.qualityLabel }.joinToString("/")
-                if (qLabel.isNotBlank()) append(" · $qLabel")
-                val media = rec.values.list.sumOf { it.mediaPaths.size }
-                if (media > 0) append(" · $media 个文件")
-                if (rec.note.isNotBlank()) append(" · 备注：${rec.note}")
-            }
-        }
+                appendLine("【记录 ${idx + 1}】")
+                appendLine("日期：${DateUtils.format(rec.recordDate)}")
+                val values = rec.values.list
+                if (values.isEmpty()) {
+                    appendLine("内容：（无字段内容）")
+                } else {
+                    values.forEach { v ->
+                        val name = fieldNameById[v.fieldId] ?: "字段"
+                        v.text?.takeIf { it.isNotBlank() }?.let { appendLine("$name：$it") }
+                        v.number?.let { n ->
+                            val field = fields.firstOrNull { it.id == v.fieldId }
+                            val unit = field?.unit?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
+                            appendLine("$name：$n$unit")
+                        }
+                        v.qualityLabel?.takeIf { it.isNotBlank() }?.let { appendLine("$name：$it") }
+                        if (v.mediaPaths.isNotEmpty()) {
+                            val names = v.mediaPaths.joinToString("、") { File(it).name }
+                            appendLine("附件（${v.mediaPaths.size} 个）：$names")
+                        }
+                    }
+                }
+                if (rec.note.isNotBlank()) appendLine("备注：${rec.note}")
+            }.trimEnd()
+        }.joinToString("\n\n")
     }
     val prompt = buildString {
         appendLine("你好，请帮我分析一下我在「$categoryName」图鉴栏目里的记录。")
-        appendLine("共 ${sorted.size} 条记录，以下是每条内容：")
+        appendLine("共 ${sorted.size} 条记录，已整理为结构化文本如下（附件仅列出文件名，无法直接查看图片内容，请基于文字与日期分析）：")
         appendLine("")
         appendLine(recordsText)
         appendLine("")

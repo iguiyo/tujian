@@ -157,7 +157,12 @@ fun ThemedCard(
 
                 ThemeStyle.GLASS -> Unit // 玻璃不再加顶部高光装饰
 
-                ThemeStyle.BOOK -> BookBinding(tokens, Modifier.align(Alignment.CenterStart))
+                // ★ 用 matchParentSize 包一层：装饰只贴合卡片最终尺寸，不参与测量。
+                //   之前直接给 fillMaxHeight，会把卡片（以及外层 Row/Column）撑到可用高度最大，
+                //   在「图书书页」主题下统计卡片会拉成长条、把 TabRow/内容挤出屏幕。
+                ThemeStyle.BOOK -> Box(Modifier.matchParentSize()) {
+                    BookBinding(tokens, Modifier.align(Alignment.CenterStart))
+                }
 
                 ThemeStyle.FLAT -> Unit
             }
