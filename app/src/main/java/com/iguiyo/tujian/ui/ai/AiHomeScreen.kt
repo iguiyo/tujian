@@ -1,6 +1,5 @@
 package com.iguiyo.tujian.ui.ai
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,14 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +52,9 @@ import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.ModeBadgeLocal
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTopBarColors
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -85,8 +85,10 @@ fun AiHomeScreen(navController: NavHostController) {
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = styleTopBarColors(),
                 title = { Text("AI") },
                 actions = {
                     IconButton(onClick = { navController.navigate(Routes.MODEL_MANAGE) }) {
@@ -103,29 +105,29 @@ fun AiHomeScreen(navController: NavHostController) {
             )
         }
     ) { padding ->
-        if (sessions.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                EmptyState("还没有对话\n仅支持本地 GGUF 模型离线对话")
-            }
-            return@Scaffold
-        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(sessions, key = { it.id }) { session ->
-                var menuOpen by remember { mutableStateOf(false) }
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        navController.navigate(Routes.aiChat(session.id))
+            if (runtime.status != RuntimeStatus.LOADED) {
+                item { ModelHintBanner(onOpen = { navController.navigate(Routes.MODEL_MANAGE) }) }
+            }
+            if (sessions.isEmpty()) {
+                item {
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 72.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EmptyState("还没有对话\n仅支持本地 GGUF 模型离线对话")
                     }
+                }
+            } else {
+                items(sessions, key = { it.id }) { session ->
+                var menuOpen by remember { mutableStateOf(false) }
+                ThemedCard(
+                    onClick = { navController.navigate(Routes.aiChat(session.id)) },
+                    contentPadding = PaddingValues(0.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -143,7 +145,7 @@ fun AiHomeScreen(navController: NavHostController) {
                                     DateUtils.formatDateTime(session.updatedAt)
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = styleTokens().body
                             )
                         }
                         Box {
@@ -167,6 +169,7 @@ fun AiHomeScreen(navController: NavHostController) {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -208,5 +211,28 @@ fun AiHomeScreen(navController: NavHostController) {
             },
             onDismiss = { deleteTarget = null }
         )
+    }
+}
+
+/** 未加载本地模型时的顶部提示：说明新建对话为何不可用，并给出直达入口 */
+@Composable
+private fun ModelHintBanner(onOpen: () -> Unit) {
+    ThemedCard(section = true, contentPadding = PaddingValues(0.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("⚠️", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.size(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text("还没有加载本地模型", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "图鉴只用本机 GGUF 模型离线对话，需要先导入或下载",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = styleTokens().body
+                )
+            }
+            TextButton(onClick = onOpen) { Text("去加载") }
+        }
     }
 }

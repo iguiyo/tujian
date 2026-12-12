@@ -561,12 +561,12 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
     val container = when (role) {
         MessageRole.USER -> MaterialTheme.colorScheme.primary
         MessageRole.ASSISTANT -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-        MessageRole.ERROR -> Color(0xFFFFE5E5)
+        MessageRole.ERROR -> MaterialTheme.colorScheme.errorContainer
     }
     val contentColor = when (role) {
         MessageRole.USER -> MaterialTheme.colorScheme.onPrimary
         MessageRole.ASSISTANT -> MaterialTheme.colorScheme.onSurface
-        MessageRole.ERROR -> Color(0xFFB3261E)
+        MessageRole.ERROR -> MaterialTheme.colorScheme.onErrorContainer
     }
 
     // 先从 content 里剥离标记
@@ -658,7 +658,7 @@ private fun ThinkBlock(think: String, streaming: Boolean) {
     var expanded by remember { mutableStateOf(streaming) }
     val icon = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown
     Surface(
-        color = Color(0xFFF5F5F5).copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -670,17 +670,17 @@ private fun ThinkBlock(think: String, streaming: Boolean) {
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Gray)
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.size(4.dp))
                 Text(
                     if (streaming) "🤔 思考中…" else "🤔 思考过程",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (streaming) {
                     Spacer(Modifier.size(4.dp))
-                    StreamingDots(color = Color.Gray)
+                    StreamingDots(color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (expanded) {
@@ -691,7 +691,7 @@ private fun ThinkBlock(think: String, streaming: Boolean) {
                         .padding(horizontal = 10.dp)
                         .padding(bottom = 8.dp),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF666666)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

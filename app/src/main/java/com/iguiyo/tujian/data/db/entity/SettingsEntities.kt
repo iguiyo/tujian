@@ -32,5 +32,7 @@ data class AppSettings(
     val localMaxTokens: Int = 256,
     /** 打卡提醒总开关 */
     val reminderEnabled: Boolean = false,
-    val lastBackupAt: Long = 0L
+    val lastBackupAt: Long = 0L,
+    /** 性能模式：开启后关闭所有自定义装饰（模糊/纹理/卡片装饰），回退默认简约样式，低配机兜底 */
+    val performanceMode: Boolean = false
 )

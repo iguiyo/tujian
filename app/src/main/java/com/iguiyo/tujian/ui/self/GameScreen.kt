@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,8 +47,12 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.GameItem
 import com.iguiyo.tujian.data.db.entity.GameRecord
 import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -116,9 +120,9 @@ fun GameScreen(navController: NavHostController) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             // 本周汇总
-            Card {
+            ThemedCard(contentPadding = PaddingValues(0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("本周游戏时长", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("本周游戏时长", style = MaterialTheme.typography.labelMedium, color = styleTokens().body)
                     Text("${"%.1f".format(weekTotalHr)} 小时 ($weekTotalMin 分钟)", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 }
             }
@@ -136,14 +140,15 @@ fun GameScreen(navController: NavHostController) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(gameStats) { (game, mins) ->
                     val pct = if (weekTotalMin > 0) mins * 100.0 / weekTotalMin else 0.0
-                    Card(
+                    ThemedCard(
+                        contentPadding = PaddingValues(0.dp),
                         onClick = { selectedGame = game }
                     ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(game.emoji, Modifier.padding(end = 6.dp))
                                 Text(game.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Text("${mins}分钟 · ${"%.0f".format(pct)}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${mins}分钟 · ${"%.0f".format(pct)}%", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                                 IconButton(onClick = { editingGame = game }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", Modifier.size(20.dp)) }
                                 IconButton(onClick = { confirmDelete = game }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
                             }
@@ -189,6 +194,8 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
     val weekEnd = weekStart + 7*86400000
     val monthStart = today - 30*86400000L
     var showAddRecord by remember { mutableStateOf(false) }
+    var editingRecord by remember { mutableStateOf<GameRecord?>(null) }
+    var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val records by AppGraph.database.selfDao().gameRecordsOf(game.id).collectAsStateWithLifecycle(initialValue = emptyList())
     val weekRecords by AppGraph.database.selfDao().gameRecordsBetween(weekStart, weekEnd).collectAsStateWithLifecycle(initialValue = emptyList())
@@ -206,21 +213,21 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             // 汇总卡
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Card(Modifier.weight(1f)) {
+                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("本周", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("本周", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                         Text("$weekMin 分钟", fontWeight = FontWeight.Bold)
                     }
                 }
-                Card(Modifier.weight(1f)) {
+                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("近30天", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("近30天", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                         Text("$monthMin 分钟", fontWeight = FontWeight.Bold)
                     }
                 }
-                Card(Modifier.weight(1f)) {
+                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("总记录", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("总记录", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                         Text("${records.size}", fontWeight = FontWeight.Bold)
                     }
                 }
@@ -230,14 +237,15 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
             Spacer(Modifier.height(6.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(records) { r ->
-                    Card {
+                    ThemedCard(contentPadding = PaddingValues(0.dp)) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(DateUtils.formatDate(r.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(DateUtils.formatDate(r.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                                 Text("${r.durationMin} 分钟", fontWeight = FontWeight.Medium)
-                                if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
                             }
-                            IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteGameRecord(r) } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
+                            IconButton(onClick = { editingRecord = r }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", Modifier.size(20.dp)) }
+                            IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteGameRecord(r) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
                         }
                     }
                 }
@@ -248,7 +256,10 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
         }
     }
 
-    if (showAddRecord) GameRecordAddDialog(game.id, { showAddRecord = false }) { scope.launch { AppGraph.database.selfDao().upsertGameRecord(it); showAddRecord = false } }
+    if (showAddRecord) GameRecordAddDialog(game.id, null, { showAddRecord = false }) { scope.launch { AppGraph.database.selfDao().upsertGameRecord(it); showAddRecord = false } }
+    editingRecord?.let { r -> GameRecordAddDialog(game.id, r, { editingRecord = null }) { scope.launch { AppGraph.database.selfDao().upsertGameRecord(it); editingRecord = null } } }
+
+    PendingDeleteDialog(pendingDelete, { pendingDelete = null }, "删除后无法恢复，确定删除这条游戏记录吗？")
 }
 
 @Composable private fun GameAddDialog(onDismiss: () -> Unit, onSave: (GameItem) -> Unit) {
@@ -275,16 +286,23 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
-@Composable private fun GameRecordAddDialog(gameId: Long, onDismiss: () -> Unit, onSave: (GameRecord) -> Unit) {
-    var duration by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("添加游玩记录") },
+@Composable private fun GameRecordAddDialog(gameId: Long, initial: GameRecord?, onDismiss: () -> Unit, onSave: (GameRecord) -> Unit) {
+    var duration by remember { mutableStateOf(initial?.durationMin?.toString() ?: "") }
+    var note by remember { mutableStateOf(initial?.note ?: "") }
+    var date by remember { mutableStateOf(DateUtils.startOfDay(initial?.date ?: DateUtils.startOfToday())) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initial == null) "添加游玩记录" else "编辑游玩记录") },
         text = { Column {
             OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("时长（分钟）") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注（段位/结果/感受等）") }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f))
+                TextButton(onClick = { showDatePicker = true }) { Text("更改") }
+            }
         } },
         confirmButton = { TextButton(onClick = {
-            onSave(GameRecord(gameId = gameId, date = DateUtils.startOfToday(), durationMin = duration.toIntOrNull() ?: 0, note = note))
+            onSave(GameRecord(id = initial?.id ?: 0, gameId = gameId, date = date, durationMin = duration.toIntOrNull() ?: 0, note = note))
         }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    if (showDatePicker) DatePickerDialogCompat(initialMillis = date, onSelect = { date = DateUtils.startOfDay(it); showDatePicker = false }, onDismiss = { showDatePicker = false })
 }

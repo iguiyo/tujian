@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,12 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
 import com.iguiyo.tujian.util.ImageUtils
@@ -55,7 +57,7 @@ fun EmptyState(text: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             text,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = styleTokens().body,
             style = MaterialTheme.typography.bodyMedium
         )
     }
@@ -67,24 +69,16 @@ fun SectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            if (title != null) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            content()
+    ThemedCard(modifier = modifier, section = true) {
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(10.dp))
         }
+        content()
     }
 }
 
@@ -112,13 +106,33 @@ fun ConfirmDialog(
     )
 }
 
+/** 删除类操作的统一二次确认：pending 非空时弹出，确认后执行并自动关闭 */
+@Composable
+fun PendingDeleteDialog(
+    pending: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    message: String = "删除后无法恢复，确定要删除吗？"
+) {
+    if (pending == null) return
+    ConfirmDialog(
+        title = "删除",
+        message = message,
+        confirmText = "删除",
+        onConfirm = pending,
+        onDismiss = onDismiss
+    )
+}
+
 /** 私有目录图片展示（子线程解码 + 采样，避免主线程卡顿） */
 @Composable
 fun LocalImage(
     relativePath: String?,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    shape: Shape = RoundedCornerShape(12.dp),
+    placeholder: String = "无图",
+    placeholderStyle: TextStyle = MaterialTheme.typography.labelSmall
 ) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = relativePath) {
@@ -129,7 +143,7 @@ fun LocalImage(
     val current = bitmap
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
@@ -141,7 +155,7 @@ fun LocalImage(
                 contentScale = contentScale
             )
         } else {
-            Text("无图", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(placeholder, style = placeholderStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -208,12 +222,13 @@ fun Context.toast(message: String) {
 
 @Composable
 fun InfoRow(label: String, value: String) {
+    val tokens = styleTokens()
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(label, color = tokens.body, style = MaterialTheme.typography.bodyMedium)
+        Text(value, color = tokens.title, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

@@ -4,11 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,8 +17,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +46,9 @@ import com.iguiyo.tujian.data.db.entity.FitnessLog
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.MiniLineChart
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.components.themedTint
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -126,10 +127,10 @@ fun FitnessScreen(navController: NavHostController) {
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2))) {
+                ThemedCard(tint = themedTint(Color(0xFFFFE0B2)), contentPadding = PaddingValues(0.dp)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column { Text("本周锻炼 $weekDays 天", fontWeight = FontWeight.Bold)
-                            Text("共 ${weekLogs.size} 条记录", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Text("共 ${weekLogs.size} 条记录", style = MaterialTheme.typography.labelMedium, color = styleTokens().body) }
                         TextButton(onClick = {
                             val c = Calendar.getInstance(); year = c.get(Calendar.YEAR); month = c.get(Calendar.MONTH) + 1; selectedDay = c.get(Calendar.DAY_OF_MONTH)
                         }) { Text("今天") }
@@ -162,13 +163,13 @@ fun FitnessScreen(navController: NavHostController) {
             item { Text("$month 月 $selectedDay 日 的锻炼", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             if (dayLogs.isEmpty()) item { Text("还没记录，点右上 + 添加", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(dayLogs) { log ->
-                Card {
+                ThemedCard(contentPadding = PaddingValues(0.dp)) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("🏋️ ${log.type}", fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.size(8.dp))
-                                Text(log.part, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                                Text(log.part, color = styleTokens().body, style = MaterialTheme.typography.labelMedium)
                             }
                             if (log.action.isNotBlank()) Text("动作: ${log.action}", style = MaterialTheme.typography.bodyMedium)
                             val parts = mutableListOf<String>()
@@ -177,7 +178,7 @@ fun FitnessScreen(navController: NavHostController) {
                             if (log.durationMin > 0) parts += "${log.durationMin}分钟"
                             if (log.distanceKm > 0) parts += "${"%.2f".format(log.distanceKm)}km"
                             if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                            if (log.note.isNotBlank()) Text(log.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (log.note.isNotBlank()) Text(log.note, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
                         }
                         IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteFitness(log) } }) {
                             Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red)

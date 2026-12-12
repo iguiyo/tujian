@@ -3,6 +3,7 @@ package com.iguiyo.tujian.ui.ai
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,8 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -50,6 +49,8 @@ import com.iguiyo.tujian.ai.ModelDownloadManager
 import com.iguiyo.tujian.ai.ModelSource
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.FileUtils
 import kotlinx.coroutines.launch
 import java.io.File
@@ -255,12 +256,12 @@ private fun DownloadItem(
     onResume: () -> Unit,
     onCancel: () -> Unit
 ) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ThemedCard(
+        contentPadding = PaddingValues(0.dp),
+        radius = 12.dp
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Text(state.displayName, fontWeight = FontWeight.SemiBold)
+            Text(state.displayName, fontWeight = FontWeight.SemiBold, color = styleTokens().title)
             val statusText = when (state.status) {
                 DownloadStatus.QUEUED -> "排队中"
                 DownloadStatus.RUNNING -> "下载中 ${(state.progress * 100).toInt()}%"
@@ -272,7 +273,7 @@ private fun DownloadItem(
                 statusText + " · " + FileUtils.formatSize(state.bytesDownloaded) +
                         if (state.totalBytes > 0) " / ${FileUtils.formatSize(state.totalBytes)}" else "",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = styleTokens().body
             )
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
@@ -342,15 +343,17 @@ private fun ModelRecommendationPanel(
 
     Column {
         // 🔍 RAM 检测
-        Card(colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-        )) {
+        ThemedCard(
+            tint = MaterialTheme.colorScheme.primary,
+            contentPadding = PaddingValues(0.dp),
+            radius = 12.dp
+        ) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text("🔍 设备检测", fontWeight = FontWeight.Bold, fontSize = MaterialTheme.typography.titleSmall.fontSize)
+                Text("🔍 设备检测", fontWeight = FontWeight.Bold, fontSize = MaterialTheme.typography.titleSmall.fontSize, color = styleTokens().title)
                 Spacer(Modifier.height(4.dp))
                 Text("总 RAM: ${report.totalRamMb}MB · 可用: ${report.availRamMb}MB", style = MaterialTheme.typography.labelSmall)
                 Text("推荐参数规模: **$recommendedSize**（约 ${paramSizeToEstMb(recommendedSize)}MB 运行时）", style = MaterialTheme.typography.bodyMedium)
-                Text("下载源: ${source.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("下载源: ${source.label}", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -364,27 +367,27 @@ private fun ModelRecommendationPanel(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             sorted.forEach { pick ->
                 val isRecommended = pick.paramSize == recommendedSize
-                Card(
-                    onClick = { onPick(pick) },
+                ThemedCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isRecommended) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surface
-                    )
+                    tint = if (isRecommended) MaterialTheme.colorScheme.secondary else null,
+                    onClick = { onPick(pick) },
+                    contentPadding = PaddingValues(0.dp),
+                    radius = 12.dp
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(pick.displayName, fontWeight = FontWeight.Medium)
+                            Text(pick.displayName, fontWeight = FontWeight.Medium, color = styleTokens().title)
                             Text("${pick.repo.substringAfterLast('/')} · ${pick.quant} · 约 ${estimateSizeMb(pick)}MB",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                         }
                         if (isRecommended) {
                             Text("⭐ 推荐", color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                         } else {
-                            Text("填入", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text("填入", color = styleTokens().body,
                                 style = MaterialTheme.typography.labelMedium)
                         }
                     }

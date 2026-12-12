@@ -3,9 +3,7 @@ package com.iguiyo.tujian.ui.gallery
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +26,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,6 +61,8 @@ import com.iguiyo.tujian.ui.navigateToTab
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.LocalImage
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTopBarColors
 import com.iguiyo.tujian.util.FileUtils
 import com.iguiyo.tujian.util.ImageUtils
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +81,8 @@ fun GalleryScreen(navController: NavHostController) {
     var deleteTarget by remember { mutableStateOf<Category?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("图鉴") }) },
+        containerColor = Color.Transparent,
+        topBar = { TopAppBar(title = { Text("图鉴") }, colors = styleTopBarColors()) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editing = null; showEditor = true },
@@ -99,25 +99,23 @@ fun GalleryScreen(navController: NavHostController) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(categories, key = { it.id }) { category ->
                     var menuOpen by remember { mutableStateOf(false) }
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                        modifier = Modifier.clickable {
-                            navController.navigate(Routes.galleryDetail(category.id))
-                        }
+                    ThemedCard(
+                        onClick = { navController.navigate(Routes.galleryDetail(category.id)) },
+                        contentPadding = PaddingValues(0.dp)
                     ) {
                         Box {
                             LocalImage(
                                 relativePath = category.coverPath,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f)
+                                modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f),
+                                shape = RectangleShape,
+                                placeholder = "📖",
+                                placeholderStyle = MaterialTheme.typography.displaySmall
                             )
                             Box(
                                 modifier = Modifier

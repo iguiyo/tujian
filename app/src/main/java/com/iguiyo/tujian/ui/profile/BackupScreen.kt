@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +47,8 @@ import androidx.core.content.FileProvider
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.BackupManager
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
@@ -186,22 +185,22 @@ fun BackupScreen(onBack: () -> Unit) {
                 item { Text("还没有备份文件", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
                 items(backups, key = { it.absolutePath }) { file ->
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ThemedCard(
+                        contentPadding = PaddingValues(0.dp),
+                        radius = 14.dp
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(file.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(file.name, style = MaterialTheme.typography.bodyMedium, color = styleTokens().title)
                                 Text(
                                     DateUtils.formatDateTime(file.lastModified()) + " · " +
                                             FileUtils.formatSize(file.length()) +
                                             if (BackupManager.isEncrypted(file)) " · 已加密" else "",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = styleTokens().body
                                 )
                             }
                             TextButton(onClick = { shareFile(file) }) { Text("导出") }

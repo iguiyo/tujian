@@ -3,7 +3,6 @@ package com.iguiyo.tujian.ui.plan
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +56,8 @@ import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.PermissionUtils
 import kotlinx.coroutines.launch
@@ -122,7 +120,7 @@ fun PlanScreen(navController: NavHostController, onBack: () -> Unit) {
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(activePlans, key = { it.id }) { plan ->
@@ -267,11 +265,12 @@ private fun PlanCard(
     val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
     val progress = (todayValue / target).coerceIn(0.0, 1.0).toFloat()
     val achieved = todayValue >= target
+    val tokens = styleTokens()
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        contentPadding = PaddingValues(0.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,13 +283,13 @@ private fun PlanCard(
                 Spacer(Modifier.size(10.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(plan.name, fontWeight = FontWeight.SemiBold)
+                        Text(plan.name, fontWeight = FontWeight.SemiBold, color = tokens.title)
                         if (archived) {
                             Spacer(Modifier.size(6.dp))
                             Text(
                                 "已归档",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = tokens.body
                             )
                         }
                     }
@@ -301,7 +300,7 @@ private fun PlanCard(
                             plan.category.takeIf { it.isNotBlank() } ?: ""
                         ).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = tokens.body
                     )
                 }
                 if (streak > 0) {
@@ -340,7 +339,7 @@ private fun PlanCard(
                 Text(
                     "${formatValue(todayValue)}/${formatValue(target)}${plan.unit}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = tokens.body
                 )
             }
             if (!archived) {

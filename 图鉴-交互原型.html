@@ -2,7 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="图鉴 App 单文件交互原型：图鉴记录、self 管理、本地 AI 与三套主题材质。">
+<meta name="theme-color" content="#FAF8F3">
 <title>图鉴 · 交互原型</title>
 <style>
   :root{
@@ -174,11 +176,11 @@
   .set-row .tx b{font-size:14px;font-weight:600;display:block}
   .set-row .tx span{font-size:11.5px;color:var(--muted)}
   .set-row .ar{color:var(--muted);font-size:14px}
-  .switch{width:42px;height:24px;border-radius:20px;background:#cfcabd;position:relative;flex:none;transition:background .2s}
+  .switch{width:42px;height:24px;border:0;padding:0;border-radius:20px;background:#cfcabd;position:relative;flex:none;transition:background .2s;cursor:pointer}
   .switch.on{background:var(--accent)}
   .switch i{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
   .switch.on i{left:20px}
-  .theme-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+  .theme-row{display:flex;align-items:center;gap:12px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;color:var(--text);font-family:inherit;text-align:left}
   .theme-row .dots{display:flex;gap:4px}
   .theme-row .dots span{width:18px;height:18px;border-radius:50%;border:1px solid rgba(0,0,0,.08)}
   .theme-row .tl{flex:1;font-size:14px;font-weight:600}
@@ -194,7 +196,12 @@
   /* sheet / dialog */
   .mask{position:absolute;inset:0;background:rgba(20,22,20,.45);display:none;align-items:flex-end;z-index:50}
   .mask.show{display:flex}
-  .sheet{width:100%;background:var(--card);border-radius:24px 24px 0 0;padding:18px 18px 26px;animation:up .22s ease}
+  .sheet{width:100%;max-height:88%;background:var(--card);border-radius:24px 24px 0 0;padding:18px 18px 26px;animation:up .22s ease}
+  #formMask .sheet{display:flex;flex-direction:column}
+  #formBody{min-height:0;overflow-y:auto;scrollbar-width:none}
+  #formBody::-webkit-scrollbar{display:none}
+  #formMask .actions{flex:none}
+  #actionSheet{overflow-y:auto}
   @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
   .sheet h3{margin:0 0 12px;font-size:16px}
   .sheet .act{border:none;background:transparent;width:100%;text-align:left;padding:13px 8px;font-size:14.5px;font-weight:600;color:var(--text);border-radius:10px;cursor:pointer}
@@ -265,9 +272,52 @@
   .kv-row span{color:var(--muted)}
   .empty-sm{text-align:center;color:var(--muted);font-size:12.5px;padding:26px 0;line-height:1.8}
 
+  /* 主题材质：布局尺寸共用一套令牌，只切换纹理、圆角、描边与阴影。 */
+  button:focus-visible,.theme-row:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .phone[data-style="drawer"]{
+    background-image:repeating-linear-gradient(0deg,transparent 0 7px,rgba(90,64,48,.025) 7px 8px);
+  }
+  .phone[data-style="drawer"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
+    border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 0 rgba(90,64,48,.12);
+  }
+  .phone[data-style="drawer"] .mod-card{position:relative}
+  .phone[data-style="drawer"] .mod-card::before{
+    content:"";position:absolute;top:5px;left:50%;width:34px;height:1px;transform:translateX(-50%);background:var(--line);
+  }
+  .phone[data-style="book"]{
+    background-image:repeating-linear-gradient(0deg,transparent 0 23px,rgba(54,95,128,.055) 23px 24px);
+  }
+  .phone[data-style="book"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
+    border:1px solid var(--line);border-radius:10px;box-shadow:2px 2px 0 rgba(84,66,44,.07);
+  }
+  .phone[data-style="book"] :is(.card,.mod-card,.fld,.stat-box,.theme-row){
+    background-image:linear-gradient(90deg,rgba(54,95,128,.10),transparent 16px);
+  }
+  .phone[data-style="glass"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
+    border:0;box-shadow:none;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  }
+  .phone[data-style="glass"] :is(.tabbar,.chat-input){border:0;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+  .phone[data-style="glass"] .tabbar{background:rgba(26,34,48,.78)}
+  .phone[data-style="glass"] .chat-input{background:rgba(18,24,34,.82)}
+  .phone[data-style="glass"] .sheet{backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+  .phone[data-performance="true"]{background-image:none}
+  .phone[data-performance="true"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li,.tabbar,.chat-input,.sheet){
+    box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;transition:none;
+  }
+  .phone[data-performance="true"] .mod-card::before{display:none}
+
+  @media (min-width:481px) and (max-height:900px){
+    body{padding:16px}
+    .phone{height:calc(100dvh - 32px)}
+  }
   @media (max-width:480px){
     body{padding:0}
-    .phone{width:100vw;height:100vh;border-radius:0;box-shadow:none}
+    .phone{width:100vw;height:100vh;height:100dvh;border-radius:0;box-shadow:none}
+    .statusbar{padding-top:env(safe-area-inset-top)}
+    .tabbar{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
   }
 </style>
 </head>
@@ -379,7 +429,7 @@
             <b style="font-size:14px">动态取色</b>
             <div style="font-size:11px;color:var(--muted);margin-top:2px">仅「跟随系统」在 Android 12+ 生效</div>
           </div>
-          <div class="switch" id="dynSwitch"><i></i></div>
+          <button class="switch" id="dynSwitch" role="switch" aria-checked="false" aria-label="动态取色"><i></i></button>
         </div>
         <div id="themeList"></div>
       </div>
@@ -573,13 +623,13 @@
   ];
 
   const themeList = [
-    { id:"system", label:"跟随系统", dark:false, a:"#2F5D50", b:"#C9A227", bg:"#FAF8F3", card:"#FFFFFF", variant:"#EDEAE1", text:"#1F2420", line:"#E4DFD3", dots:["#2F5D50","#C9A227","#FAF8F3","#EDEAE1"] },
-    { id:"light",  label:"浅色",     dark:false, a:"#2F5D50", b:"#C9A227", bg:"#FAF8F3", card:"#FFFFFF", variant:"#EDEAE1", text:"#1F2420", line:"#E4DFD3", dots:["#2F5D50","#C9A227","#FAF8F3","#EDEAE1"] },
-    { id:"dark",   label:"暗黑",     dark:true,  a:"#8FD3B8", b:"#C9A227", bg:"#0E1210", card:"#161C19", variant:"#222B26", text:"#E8EFEA", line:"#2c3630", dots:["#8FD3B8","#C9A227","#0E1210","#222B26"] },
-    { id:"book",   label:"图书系",   dark:false, a:"#8C5B2F", b:"#B07D42", bg:"#F7EFDF", card:"#FBF4E6", variant:"#EFE3CB", text:"#3D2E1F", line:"#e0d0b2", dots:["#8C5B2F","#B07D42","#F7EFDF","#EFE3CB"] },
-    { id:"minimal",label:"抽屉极简系", dark:false, a:"#2B2B2B", b:"#6B6B6B", bg:"#F5F5F5", card:"#FFFFFF", variant:"#E8E8E8", text:"#191919", line:"#dedede", dots:["#2B2B2B","#6B6B6B","#F5F5F5","#E8E8E8"] },
-    { id:"glass",  label:"玻璃拟态", dark:true,  a:"#9AD8FF", b:"#B9A8FF", bg:"#0B1622", card:"#16222F", variant:"#22303F", text:"#E6F1FA", line:"#2b3b4b", dots:["#9AD8FF","#B9A8FF","#0B1622","#22303F"] },
-    { id:"ios",    label:"仿苹果扁平化", dark:false, a:"#007AFF", b:"#34C759", bg:"#F2F2F7", card:"#FFFFFF", variant:"#E5E5EA", text:"#1C1C1E", line:"#dcdce1", dots:["#007AFF","#34C759","#F2F2F7","#E5E5EA"] }
+    { id:"system", label:"跟随系统", style:"flat", dark:false, a:"#2F5D50", b:"#C9A227", bg:"#FAF8F3", card:"#FFFFFF", variant:"#EDEAE1", text:"#1F2420", line:"#E4DFD3", dots:["#2F5D50","#C9A227","#FAF8F3","#EDEAE1"] },
+    { id:"light", label:"浅色", style:"flat", dark:false, a:"#2F5D50", b:"#C9A227", bg:"#FAF8F3", card:"#FFFFFF", variant:"#EDEAE1", text:"#1F2420", line:"#E4DFD3", dots:["#2F5D50","#C9A227","#FAF8F3","#EDEAE1"] },
+    { id:"dark", label:"暗黑", style:"flat", dark:true, a:"#8FD3B8", b:"#C9A227", bg:"#0E1210", card:"#161C19", variant:"#222B26", text:"#E8EFEA", line:"#2C3630", dots:["#8FD3B8","#C9A227","#0E1210","#222B26"] },
+    { id:"book", label:"图书书页", style:"book", dark:false, a:"#365F80", b:"#C9A227", bg:"#F8F3E9", card:"#FFF8EF", variant:"#F2EAD9", text:"#222222", muted:"#746658", line:"#E2D5BE", dots:["#365F80","#C9A227","#F8F3E9","#F2EAD9"] },
+    { id:"minimal", label:"抽屉收纳", style:"drawer", dark:false, a:"#A65B32", b:"#C9A227", bg:"#F7F1E8", card:"#FFF7ED", variant:"#EFE2CE", text:"#5A4030", muted:"#6B5342", line:"#DCC9AE", dots:["#A65B32","#5A4030","#F7F1E8","#EFE2CE"] },
+    { id:"glass", label:"玻璃拟态 · 暗", style:"glass", dark:true, a:"#7FB8E6", b:"#B9A8FF", bg:"radial-gradient(circle at 14% 10%,rgba(127,184,230,.25),transparent 52%),radial-gradient(circle at 88% 80%,rgba(127,184,230,.16),transparent 56%),linear-gradient(#121822,#1A2230)", card:"rgba(23,30,40,.60)", variant:"rgba(34,48,66,.60)", text:"#DCE4EC", muted:"#A9B6C6", line:"transparent", dots:["#7FB8E6","#B9A8FF","#121822","#223042"] },
+    { id:"ios", label:"仿苹果扁平化", style:"flat", dark:false, a:"#007AFF", b:"#34C759", bg:"#F2F2F7", card:"#FFFFFF", variant:"#E5E5EA", text:"#1C1C1E", line:"#DCDCE1", dots:["#007AFF","#34C759","#F2F2F7","#E5E5EA"] }
   ];
 
   const state = {
@@ -593,7 +643,7 @@
     pageArg:null,
     seg:{ dev:"全部", media:"选题灵感", consult:"客户", diet:null },
     draft:null,
-    settings:{ cropRatio:"3:4", muteVideo:true, dynamicColor:false,
+    settings:{ cropRatio:"3:4", muteVideo:true, dynamicColor:false, performance:false,
       ctx:2048, maxTok:256, temp:0.5, topP:0.85, topK:40, penalty:1.1 },
     backups:[ { id:1, name:"tujian-backup-1211.zip", size:"2.4 MB", time:"12-11 09:12" } ],
     // 导出文件（对应 Documents/图鉴导出 目录）
@@ -648,16 +698,19 @@
 
   function setTheme(id){
     const t = themeList.find(x => x.id === id) || themeList[0];
-    state.themeId = id;
-    const root = document.documentElement.style;
-    root.setProperty("--accent", t.a);
-    root.setProperty("--accent-2", t.b);
-    root.setProperty("--bg", t.bg);
-    root.setProperty("--card", t.card);
-    root.setProperty("--variant", t.variant);
-    root.setProperty("--text", t.text);
-    root.setProperty("--line", t.line);
-    root.setProperty("--muted", t.dark ? "#9aa8a0" : "#7C837B");
+    state.themeId = t.id;
+    const root = document.documentElement;
+    const tokens = {
+      "--accent":t.a, "--accent-2":t.b, "--bg":t.bg, "--card":t.card,
+      "--variant":t.variant, "--text":t.text, "--line":t.line,
+      "--muted":t.muted || (t.dark ? "#9AA8A0" : "#7C837B")
+    };
+    Object.entries(tokens).forEach(([key, value]) => root.style.setProperty(key, value));
+    root.style.colorScheme = t.dark ? "dark" : "light";
+    $("#phone").dataset.style = state.settings.performance ? "flat" : t.style;
+    $("#phone").dataset.performance = String(state.settings.performance);
+    $("#phone").dataset.theme = t.id;
+    $('meta[name="theme-color"]').content = t.dark ? "#121822" : "#FAF8F3";
   }
 
   /* ---------- 导航 ---------- */
@@ -2350,7 +2403,7 @@
     const html = `<div style="text-align:center;padding:26px 0 18px">
         <div style="font-size:44px">🏠</div>
         <div style="font-size:22px;font-weight:800;margin-top:8px">图鉴</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:4px">v1.1.4(34) · 个人数据记录</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">v1.1.5(35) · 个人数据记录</div>
       </div>
       <div class="card">
         <div class="kv-row"><span>开源许可</span><b>Apache-2.0</b></div>
@@ -2379,10 +2432,11 @@
         { ic:"🎨", t:"图片/视频设置", s:`默认裁剪 ${s.cropRatio} · ${s.muteVideo ? "视频静音" : "视频有声"}`, page:"set-media" }
       ]},
       { title:"外观", rows:[
-        { ic:"🎨", t:"主题", s: themeList.find(x => x.id === state.themeId).label, go:"theme" }
+        { ic:"🎨", t:"主题", s: themeList.find(x => x.id === state.themeId).label, go:"theme" },
+        { ic:"⚡", t:"性能模式", s:s.performance ? "已关闭纹理、模糊和装饰动效" : "低配设备可关闭纹理、模糊和装饰动效", toggle:"performance" }
       ]},
       { title:"", rows:[
-        { ic:"ℹ️", t:"关于 图鉴", s:"v1.1.4(34) · 个人数据记录", page:"set-about" }
+        { ic:"ℹ️", t:"关于 图鉴", s:"v1.1.5(35) · 个人数据记录", page:"set-about" }
       ]}
     ];
     $("#settingsBody").innerHTML = groups.map((g, gi) =>
@@ -2392,7 +2446,7 @@
           `<div class="set-row" data-row="${gi}-${i}">
             <span class="ic">${r.ic}</span>
             <div class="tx"><b>${r.t}</b><span>${r.s}</span></div>
-            <span class="ar">›</span>
+            ${r.toggle ? `<button type="button" class="switch ${s[r.toggle] ? "on" : ""}" role="switch" aria-checked="${s[r.toggle]}" aria-label="${r.t}"><i></i></button>` : `<span class="ar">›</span>`}
           </div>`
         ).join("")}
       </div>`
@@ -2405,25 +2459,25 @@
         if (!r) return;
         if (r.page) openPage(r.page);
         else if (r.go) go(r.go);
+        else if (r.toggle === "performance") {
+          state.settings.performance = !state.settings.performance;
+          setTheme(state.themeId);
+          renderSettings();
+          toast(state.settings.performance ? "已开启性能模式" : "已关闭性能模式");
+        }
       });
     });
   }
 
   function renderThemes(){
     $("#themeList").innerHTML = themeList.map(t =>
-      `<div class="theme-row" data-theme="${t.id}">
-        <div class="dots">${t.dots.map(c => `<span style="background:${c}"></span>`).join("")}</div>
-        <div class="tl">${t.label}</div>
+      `<button type="button" class="theme-row" data-theme="${t.id}" aria-pressed="${state.themeId === t.id}">
+        <span class="dots">${t.dots.map(c => `<span style="background:${c}"></span>`).join("")}</span>
+        <span class="tl">${t.label}</span>
         ${state.themeId === t.id ? `<span class="ck">✓</span>` : ""}
-      </div>`
+      </button>`
     ).join("");
-    $$("#themeList .theme-row").forEach(el => {
-      el.addEventListener("click", () => {
-        setTheme(el.dataset.theme);
-        renderThemes();
-        toast("已切换主题：" + themeList.find(x => x.id === el.dataset.theme).label);
-      });
-    });
+    // 点击事件统一在 init 中委托绑定，重复渲染不会累积监听器。
   }
 
   /* ---------- 弹层 ---------- */
@@ -2545,9 +2599,17 @@
     // 会话列表菜单在 renderSessions 中按需绑定
     // 设置
     $("#themeBack").addEventListener("click", () => go("settings"));
+    $("#themeList").addEventListener("click", event => {
+      const row = event.target.closest(".theme-row");
+      if (!row) return;
+      setTheme(row.dataset.theme);
+      renderThemes();
+      toast("已切换主题：" + themeList.find(x => x.id === row.dataset.theme).label);
+    });
     $("#dynSwitch").addEventListener("click", () => {
       state.settings.dynamicColor = !state.settings.dynamicColor;
       $("#dynSwitch").classList.toggle("on", state.settings.dynamicColor);
+      $("#dynSwitch").setAttribute("aria-checked", String(state.settings.dynamicColor));
       toast(state.settings.dynamicColor ? "已开启动态取色" : "已关闭动态取色");
     });
 

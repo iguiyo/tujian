@@ -1,9 +1,7 @@
 package com.iguiyo.tujian.ui.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,12 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,8 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.AppSettings
+import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.ui.theme.ThemeSpec
 import com.iguiyo.tujian.ui.theme.allThemes
+import com.iguiyo.tujian.ui.theme.styleTokens
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,22 +66,20 @@ fun ThemeScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ThemedCard(
+                    contentPadding = PaddingValues(0.dp),
+                    radius = 16.dp
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("动态取色")
+                            Text("动态取色", color = styleTokens().title)
                             Text(
                                 "仅「跟随系统」在 Android 12+ 生效",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = styleTokens().body
                             )
                         }
                         Switch(
@@ -112,12 +107,11 @@ fun ThemeScreen(onBack: () -> Unit) {
 
 @Composable
 private fun ThemeRow(theme: ThemeSpec, selected: Boolean, onClick: () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        contentPadding = PaddingValues(0.dp),
+        radius = 16.dp
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -139,7 +133,7 @@ private fun ThemeRow(theme: ThemeSpec, selected: Boolean, onClick: () -> Unit) {
                 }
             }
             Spacer(Modifier.size(12.dp))
-            Text(theme.label, modifier = Modifier.weight(1f))
+            Text(theme.label, modifier = Modifier.weight(1f), color = styleTokens().title)
             if (selected) {
                 Icon(
                     Icons.Filled.Check,

@@ -11,20 +11,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -46,6 +46,11 @@ import com.iguiyo.tujian.data.model.CategoryProgress
 import com.iguiyo.tujian.data.model.CollectLevel
 import com.iguiyo.tujian.data.model.GalleryProgress
 import com.iguiyo.tujian.ui.Routes
+import com.iguiyo.tujian.ui.components.AppSection
+import com.iguiyo.tujian.ui.components.themedAccent
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
+import com.iguiyo.tujian.ui.theme.styleTopBarColors
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
@@ -104,8 +109,10 @@ fun SelfHomeScreen(navController: NavHostController) {
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = styleTopBarColors(),
                 title = {
                     Column {
                         Text(greeting(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
@@ -159,8 +166,7 @@ fun SelfHomeScreen(navController: NavHostController) {
 
             // 全模块总览：把各二级模块的计划汇总到一处，避免漏打卡
             item {
-                Section(title = "📋 今日计划 · 全模块") {
-                    if (activePlans.isEmpty()) {
+                AppSection(title = "📋 今日计划 · 全模块") {                    if (activePlans.isEmpty()) {
                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("还没有计划，点上方模块卡片添加", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -214,7 +220,7 @@ fun SelfHomeScreen(navController: NavHostController) {
 
             // 图鉴收集：与图鉴板块双向联动的成就/收集模块
             item {
-                Section(title = "🏠 图鉴收集") {
+                AppSection(title = "🏠 图鉴收集") {
                     if (galleryProgress.isEmpty) {
                         Column(
                             Modifier.fillMaxWidth().padding(20.dp),
@@ -299,7 +305,7 @@ private fun TodayRecordsSection(galleryToday: Int) {
         if (galleryToday > 0) add("🏠 图鉴：今日新增 $galleryToday 条记录")
     }
 
-    Section(title = "📊 今日记录") {
+    AppSection(title = "📊 今日记录") {
         if (lines.isEmpty()) {
             Text("今天还没有模块记录", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         } else {
@@ -310,20 +316,21 @@ private fun TodayRecordsSection(galleryToday: Int) {
 
 @Composable
 private fun CategoryProgressRow(item: CategoryProgress, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
+    val tokens = styleTokens()
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        radius = 16.dp
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(levelEmoji(item.level), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.size(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(item.name, fontWeight = FontWeight.Medium, maxLines = 1, color = tokens.title)
                 Text(
                     buildString {
                         append(if (item.unlocked) "${item.recordCount} 条记录" else "暂无记录")
@@ -331,15 +338,15 @@ private fun CategoryProgressRow(item: CategoryProgress, onClick: () -> Unit) {
                         if (item.activeDays > 0) append(" · ${item.activeDays} 天")
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = tokens.body
                 )
             }
             Text(
                 item.level.label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (item.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (item.unlocked) tokens.accent else tokens.body
             )
-            Text(" ›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(" ›", color = tokens.body)
         }
     }
 }
@@ -353,46 +360,35 @@ private fun levelEmoji(level: CollectLevel): String = when (level) {
 
 @Composable
 private fun ModuleCard(m: SelfModule, planCount: Int, doneCount: Int, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
+    val accent = themedAccent(m.color)
+    val tokens = styleTokens()
+    // 统一的主题卡片组件：尺寸与截图保持一致，只在内部换材质
+    ThemedCard(
         modifier = Modifier.fillMaxWidth().height(100.dp),
-        colors = CardDefaults.cardColors(containerColor = m.color.copy(alpha = 0.15f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        tint = m.color,
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        radius = 16.dp
     ) {
         Column(
-            Modifier.fillMaxSize().padding(12.dp),
+            Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(m.emoji, style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.size(6.dp))
-                Text(m.name, fontWeight = FontWeight.SemiBold, color = m.color)
+                Text(m.name, fontWeight = FontWeight.SemiBold, color = accent)
             }
             Column {
-                Text(m.desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(m.desc, style = MaterialTheme.typography.labelSmall, color = tokens.body)
                 if (planCount > 0) {
                     Text(
                         "今日 $doneCount/$planCount 个目标",
                         style = MaterialTheme.typography.labelSmall,
-                        color = m.color
+                        color = accent
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    androidx.compose.material3.Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.size(12.dp))
-            content()
         }
     }
 }
@@ -403,7 +399,7 @@ private fun ModuleGroupHeader(m: SelfModule, done: Int, total: Int, onClick: () 
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("${m.emoji} ${m.name}", fontWeight = FontWeight.Medium, color = m.color, style = MaterialTheme.typography.bodyMedium)
+        Text("${m.emoji} ${m.name}", fontWeight = FontWeight.Medium, color = themedAccent(m.color), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.weight(1f))
         Text(
             "$done/$total",
@@ -417,20 +413,21 @@ private fun ModuleGroupHeader(m: SelfModule, done: Int, total: Int, onClick: () 
 private fun PlanQuickRow(plan: PlanGoal, value: Double, onCheck: () -> Unit, onClick: () -> Unit) {
     val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
     val done = value >= target
-    Card(
-        onClick = onClick,
+    val tokens = styleTokens()
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        radius = 16.dp
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(plan.icon, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.size(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(plan.name, fontWeight = FontWeight.Medium)
+                Text(plan.name, fontWeight = FontWeight.Medium, color = tokens.title)
                 Text(
                     if (done) {
                         "✓ 今日已打卡 ${quickValue(value)}/${quickValue(target)}${plan.unit}"
@@ -438,18 +435,18 @@ private fun PlanQuickRow(plan: PlanGoal, value: Double, onCheck: () -> Unit, onC
                         "今日 ${quickValue(value)}/${quickValue(target)}${plan.unit}"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (done) tokens.accent else tokens.body
                 )
             }
             if (done) {
                 Icon(
                     Icons.Filled.CheckCircle,
                     contentDescription = "今日已打卡",
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = tokens.accent
                 )
             } else {
                 IconButton(onClick = onCheck) {
-                    Icon(Icons.Filled.Add, contentDescription = "打卡")
+                    Icon(Icons.Filled.Add, contentDescription = "打卡", tint = tokens.accent)
                 }
             }
         }

@@ -25,8 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +70,8 @@ import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.LocalImage
 import com.iguiyo.tujian.ui.components.MiniLineChart
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.util.CsvUtils
@@ -317,13 +317,14 @@ fun PlanDetailScreen(
                 item { EmptyState("还没有打卡记录") }
             } else {
                 items(checkIns, key = { it.id }) { check ->
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier.fillMaxWidth().clickable {
+                    val tokens = styleTokens()
+                    ThemedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
                             checkInDate = DateUtils.startOfDay(check.checkDate)
                             showCheckIn = true
-                        }
+                        },
+                        contentPadding = PaddingValues(0.dp)
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Row(
@@ -332,7 +333,8 @@ fun PlanDetailScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         DateUtils.formatDate(check.checkDate),
-                                        style = MaterialTheme.typography.bodyMedium
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = tokens.title
                                     )
                                     Text(
                                         listOfNotNull(
@@ -340,7 +342,7 @@ fun PlanDetailScreen(
                                             check.note.takeIf { it.isNotBlank() }
                                         ).joinToString(" · "),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = tokens.body
                                     )
                                 }
                                 IconButton(onClick = { deleteTarget = check }) {

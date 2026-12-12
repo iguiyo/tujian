@@ -2,11 +2,11 @@ package com.iguiyo.tujian.ui.self
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -48,8 +47,12 @@ import com.iguiyo.tujian.data.db.entity.ConsultClient
 import com.iguiyo.tujian.data.db.entity.ConsultIncome
 import com.iguiyo.tujian.data.db.entity.ConsultProject
 import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -62,6 +65,7 @@ fun ConsultScreen(navController: NavHostController) {
     var editingClient by remember { mutableStateOf<ConsultClient?>(null) }
     var editingProject by remember { mutableStateOf<ConsultProject?>(null) }
     var editingIncome by remember { mutableStateOf<ConsultIncome?>(null) }
+    var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val clients by AppGraph.database.selfDao().consultClients().collectAsStateWithLifecycle(initialValue = emptyList())
     val projects by AppGraph.database.selfDao().consultProjectsAll().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -105,11 +109,11 @@ fun ConsultScreen(navController: NavHostController) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                Card(Modifier.weight(1f)) { Column(Modifier.padding(12.dp)) { Text("本月收入", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("¥$monthIncome", fontWeight = FontWeight.Bold) } }
+                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("本月收入", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("¥$monthIncome", fontWeight = FontWeight.Bold) } }
                 Spacer(Modifier.padding(4.dp))
-                Card(Modifier.weight(1f)) { Column(Modifier.padding(12.dp)) { Text("未收款", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("¥$unpaidIncome", fontWeight = FontWeight.Bold, color = Color.Red) } }
+                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("未收款", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("¥$unpaidIncome", fontWeight = FontWeight.Bold, color = Color.Red) } }
                 Spacer(Modifier.padding(4.dp))
-                Card(Modifier.weight(1f)) { Column(Modifier.padding(12.dp)) { Text("进行中客户", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${activeClients.size}", fontWeight = FontWeight.Bold) } }
+                ThemedCard(Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Column(Modifier.padding(12.dp)) { Text("进行中客户", style = MaterialTheme.typography.labelSmall, color = styleTokens().body); Text("${activeClients.size}", fontWeight = FontWeight.Bold) } }
             }
             TabRow(selectedTabIndex = when(tab){"client"->0;"project"->1;"income"->2;else->0}) {
                 Tab(selected = tab == "client", onClick = { tab = "client" }, text = { Text("客户") })
@@ -119,25 +123,25 @@ fun ConsultScreen(navController: NavHostController) {
             when (tab) {
                 "client" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(clients) { c ->
-                        Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ThemedCard(contentPadding = PaddingValues(0.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(c.name, fontWeight = FontWeight.Bold)
-                                if (c.industry.isNotBlank()) Text(c.industry, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (c.industry.isNotBlank()) Text(c.industry, style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                                 if (c.note.isNotBlank()) Text(c.note, style = MaterialTheme.typography.bodySmall)
                             }
                             IconButton(onClick = { editingClient = c }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
-                            IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteConsultClient(c) } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
+                            IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteConsultClient(c) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                 }
                 "project" -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(projects) { p ->
-                        Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(p.clientName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        ThemedCard(contentPadding = PaddingValues(0.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(p.clientName, style = MaterialTheme.typography.labelSmall, color = styleTokens().body) }
                             Text("¥${"%.0f".format(p.amount)}", fontWeight = FontWeight.Bold)
                             TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertConsultProject(p.copy(status = if (p.status == "进行中") "已结束" else "进行中")) } }) { Text(p.status) }
                             IconButton(onClick = { editingProject = p }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
-                            IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteConsultProject(p) } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
+                            IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteConsultProject(p) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                 }
@@ -152,17 +156,17 @@ fun ConsultScreen(navController: NavHostController) {
                         }
                     }
                     items(incomes) { i ->
-                        Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ThemedCard(contentPadding = PaddingValues(0.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("${i.client} · ${i.project}", fontWeight = FontWeight.Medium)
-                                Text(DateUtils.formatDate(i.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(DateUtils.formatDate(i.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                             }
                             Text("¥${"%.2f".format(i.amount)}", fontWeight = FontWeight.Bold)
                             TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertConsultIncome(i.copy(received = !i.received)) } }) {
                                 Text(if (i.received) "已收" else "未收", color = if (i.received) Color(0xFF2E7D32) else Color.Gray)
                             }
                             IconButton(onClick = { editingIncome = i }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
-                            IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteConsultIncome(i) } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
+                            IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteConsultIncome(i) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                 }
@@ -193,6 +197,8 @@ fun ConsultScreen(navController: NavHostController) {
     editingIncome?.let { i ->
         ConsultEditIncomeDialog(i, { editingIncome = null }) { scope.launch { AppGraph.database.selfDao().upsertConsultIncome(it) }; editingIncome = null }
     }
+
+    PendingDeleteDialog(pendingDelete, { pendingDelete = null }, "删除后无法恢复，确定删除这条记录吗？")
 }
 
 @Composable private fun ConsultAddDialog(tab: String, clients: List<ConsultClient>, projects: List<ConsultProject>, onDismiss: () -> Unit, onSave: (Any) -> Unit) {
@@ -202,6 +208,8 @@ fun ConsultScreen(navController: NavHostController) {
     var amount by remember { mutableStateOf("") }
     var clientName by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(DateUtils.startOfToday()) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     AlertDialog(onDismissRequest = onDismiss, title = { Text(when(tab){"client"->"添加客户";"project"->"添加项目";"income"->"添加收入";else->"添加"}) },
         text = { Column {
@@ -217,6 +225,10 @@ fun ConsultScreen(navController: NavHostController) {
                 OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showDatePicker = true }) { Text("更改") }
+                }
             }
         } },
         confirmButton = { TextButton(onClick = {
@@ -225,10 +237,11 @@ fun ConsultScreen(navController: NavHostController) {
                 "project" -> {
                     onSave(ConsultProject(clientName = clientName, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0))
                 }
-                "income" -> onSave(ConsultIncome(date = DateUtils.startOfToday(), client = clientName, project = projectName, amount = amount.toDoubleOrNull() ?: 0.0))
+                "income" -> onSave(ConsultIncome(date = date, client = clientName, project = projectName, amount = amount.toDoubleOrNull() ?: 0.0))
             }
         }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    if (showDatePicker) DatePickerDialogCompat(initialMillis = date, onSelect = { date = DateUtils.startOfDay(it); showDatePicker = false }, onDismiss = { showDatePicker = false })
 }
 
 @Composable private fun ConsultEditClientDialog(client: ConsultClient, onDismiss: () -> Unit, onSave: (ConsultClient) -> Unit) {
@@ -263,12 +276,19 @@ fun ConsultScreen(navController: NavHostController) {
     var client by remember { mutableStateOf(income.client) }
     var project by remember { mutableStateOf(income.project) }
     var amount by remember { mutableStateOf(income.amount.toString()) }
+    var date by remember { mutableStateOf(DateUtils.startOfDay(income.date)) }
+    var showDatePicker by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑收入") },
         text = { Column {
             OutlinedTextField(value = client, onValueChange = { client = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = project, onValueChange = { project = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f))
+                TextButton(onClick = { showDatePicker = true }) { Text("更改") }
+            }
         } },
-        confirmButton = { TextButton(onClick = { onSave(income.copy(client = client, project = project, amount = amount.toDoubleOrNull() ?: 0.0)) }) { Text("保存") } },
+        confirmButton = { TextButton(onClick = { onSave(income.copy(client = client, project = project, amount = amount.toDoubleOrNull() ?: 0.0, date = date)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    if (showDatePicker) DatePickerDialogCompat(initialMillis = date, onSelect = { date = DateUtils.startOfDay(it); showDatePicker = false }, onDismiss = { showDatePicker = false })
 }

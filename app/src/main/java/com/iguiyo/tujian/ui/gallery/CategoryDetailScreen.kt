@@ -33,8 +33,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -86,6 +84,8 @@ import com.iguiyo.tujian.ui.components.AppCard
 import com.iguiyo.tujian.ui.components.AppStatRow
 import com.iguiyo.tujian.ui.components.PillChip
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
@@ -364,14 +364,11 @@ private fun RecordCard(
     onAudioClick: (java.io.File) -> Unit = {},
     onImageClick: (java.io.File) -> Unit = {}
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth().clickable { onEdit(record) }
+    val tokens = styleTokens()
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { onEdit(record) },
+        contentPadding = PaddingValues(0.dp)
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(
@@ -381,13 +378,14 @@ private fun RecordCard(
                 Text(
                     DateUtils.format(record.recordDate, "MM-dd"),
                     fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = tokens.title
                 )
                 Spacer(Modifier.size(8.dp))
                 Text(
                     DateUtils.formatTime(record.createdAt),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = tokens.body
                 )
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { onDelete(record) }) {
@@ -400,7 +398,7 @@ private fun RecordCard(
             }
             val context = androidx.compose.ui.platform.LocalContext.current
             if (fields.isEmpty()) {
-                Text("该栏目还没有配置字段", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("该栏目还没有配置字段", color = tokens.body)
             } else {
                 // 先聚合所有媒体
                 val images = mutableListOf<String>()
@@ -491,7 +489,7 @@ private fun RecordCard(
                 Text(
                     record.note,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.body,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

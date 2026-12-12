@@ -13,17 +13,29 @@ android {
         applicationId = "com.iguiyo.tujian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "1.1.4"
+        versionCode = 35
+        versionName = "1.1.5"
         vectorDrawables.useSupportLibrary = true
         resourceConfigurations += listOf("zh", "en")
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // 当前项目未配置独立发布证书；使用 debug 签名生成可安装的体验包。
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    // 每个 APK 只携带一种 CPU 架构，避免用户下载无关的本地推理库。
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
@@ -43,6 +55,8 @@ android {
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+        // 压缩体积较大的 llama.cpp 原生库，安装时由系统解压。
+        jniLibs.useLegacyPackaging = true
     }
 }
 
@@ -82,6 +96,12 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
 
     implementation("androidx.navigation:navigation-compose:2.8.4")
+
+    // Haze：玻璃主题真实背景模糊。用 1.2.2 是因为它依赖 Compose 1.7.x，
+    // 与本项目 compose-bom 2024.10.01 兼容（2.x 会拉 Compose 1.12 + activity 1.13，
+    // 要求 compileSdk 36 / AGP 8.9，与当前 compileSdk 35 冲突）。
+    // 1.x 的模糊效果 API（hazeChild/hazeSource/HazeState）在主包内，无需 haze-blur 模块。
+    implementation("dev.chrisbanes.haze:haze:1.2.2")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")

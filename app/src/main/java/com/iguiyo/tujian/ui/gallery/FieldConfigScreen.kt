@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -29,8 +28,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +63,8 @@ import com.iguiyo.tujian.data.model.QualityOptions
 import com.iguiyo.tujian.ui.components.ColorTag
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import kotlinx.coroutines.launch
 
 private val palette = listOf(
@@ -127,17 +126,15 @@ fun FieldConfigScreen(
             ) {
                 items(fields, key = { it.id }) { field ->
                     var menuOpen by remember { mutableStateOf(false) }
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
+                    val tokens = styleTokens()
+                    ThemedCard(contentPadding = PaddingValues(0.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(field.name, fontWeight = FontWeight.SemiBold)
+                                    Text(field.name, fontWeight = FontWeight.SemiBold, color = tokens.title)
                                     Spacer(Modifier.size(8.dp))
                                     Text(
                                         typeLabel(field.fieldType),
@@ -152,7 +149,7 @@ fun FieldConfigScreen(
                                             if (field.durationField) "参与时长统计" else null
                                         ).joinToString(" · "),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = tokens.body
                                     )
                                 }
                                 if (field.fieldType == FieldType.QUALITY && field.qualityOptions.list.isNotEmpty()) {

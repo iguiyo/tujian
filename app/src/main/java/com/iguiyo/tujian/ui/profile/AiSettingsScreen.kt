@@ -2,6 +2,8 @@ package com.iguiyo.tujian.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AiSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -90,12 +92,17 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SectionCard(title = "模型下载源") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 三个下载源名称较长，用 FlowRow 允许换行，避免被挤成竖条
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     ModelSource.entries.forEach { item ->
                         FilterChip(
                             selected = downloadSource == item.id,
                             onClick = { downloadSource = item.id },
-                            label = { Text(item.label) }
+                            label = { Text(item.label, maxLines = 1) }
                         )
                     }
                 }

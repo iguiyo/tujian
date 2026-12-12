@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +32,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +71,8 @@ import com.iguiyo.tujian.ui.components.ColorTag
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.LocalImage
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.AudioRecorder
 import com.iguiyo.tujian.util.DateUtils
@@ -482,6 +483,7 @@ private fun FieldInput(
 @Composable
 private fun MediaRow(path: String, isAudio: Boolean, onDelete: () -> Unit) {
     val context = LocalContext.current
+    val tokens = styleTokens()
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     DisposableEffect(Unit) {
         onDispose {
@@ -489,10 +491,9 @@ private fun MediaRow(path: String, isAudio: Boolean, onDelete: () -> Unit) {
             player = null
         }
     }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        contentPadding = PaddingValues(0.dp)
     ) {
         Row(
             modifier = Modifier.padding(8.dp),
@@ -518,7 +519,8 @@ private fun MediaRow(path: String, isAudio: Boolean, onDelete: () -> Unit) {
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.title
             )
             IconButton(onClick = {
                 runCatching { player?.release() }

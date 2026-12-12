@@ -5,6 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,8 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,9 +49,11 @@ import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.DietFood
 import com.iguiyo.tujian.data.db.entity.DietLog
+import com.iguiyo.tujian.ui.components.isDarkScheme
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.MiniLineChart
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -86,7 +91,11 @@ fun DietScreen(navController: NavHostController) {
     val monthLogList: List<DietLog> = monthLogs
     val dayMealCounts: Map<Int, Int> = monthLogList.groupBy { it.date.getDayOfMonth() }.mapValues { entry -> entry.value.map { log -> log.meal }.distinct().size }
     val dayBadges: Map<Int, String> = dayMealCounts.filter { (_, v) -> v > 0 }.mapValues { (_, v) -> "$v/4" }
-    val dayBg: Map<Int, Color> = dayMealCounts.filter { (_, v) -> v > 0 }.keys.associateWith { Color(0xFFC8E6C9) }
+    val dark = isDarkScheme()
+    // 日历上「已记录」标记色：暗色下改为深绿，避免深色界面里出现刺眼亮块
+    val dayBg: Map<Int, Color> = dayMealCounts.filter { (_, v) -> v > 0 }.keys.associateWith {
+        if (dark) Color(0xFF3A5A40) else Color(0xFFC8E6C9)
+    }
 
     val mealCount = MEALS.count { meal -> dayLogs.any { it.meal == meal.key } }
     val totalMeals = 4
@@ -150,23 +159,28 @@ fun DietScreen(navController: NavHostController) {
             item { Text("$month 月 $selectedDay 日 · 今日 $mealCount/$totalMeals 餐", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             MEALS.forEach { meal ->
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = meal.color)) {
+                    // 餐次卡片底色：浅色保留奶油色，暗色向 surface 收拢避免亮块刺眼；
+                    // 文字色按卡片亮度取反，保证任何主题下都清晰可读
+                    val container = if (dark) lerp(meal.color, MaterialTheme.colorScheme.surface, 0.55f) else meal.color
+                    val onCard = if (container.luminance() < 0.5f) Color(0xFFF2F2F2) else Color(0xFF1A1A1A)
+                    val onCardMuted = onCard.copy(alpha = 0.65f)
+                    ThemedCard(tint = container, contentPadding = PaddingValues(0.dp)) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(meal.emoji, Modifier.padding(end = 6.dp))
-                                Text(meal.label, fontWeight = FontWeight.Bold)
+                                Text(meal.label, fontWeight = FontWeight.Bold, color = onCard)
                                 Spacer(Modifier.weight(1f))
                                 val cnt = dayLogs.filter { it.meal == meal.key }.size
-                                Text(if (cnt == 0) "未记录" else "$cnt 条", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                IconButton(onClick = { showAdd = meal }) { Icon(Icons.Filled.Add, contentDescription = "添加") }
+                                Text(if (cnt == 0) "未记录" else "$cnt 条", style = MaterialTheme.typography.labelMedium, color = onCardMuted)
+                                IconButton(onClick = { showAdd = meal }) { Icon(Icons.Filled.Add, contentDescription = "添加", tint = onCard) }
                             }
                             val logs = dayLogs.filter { it.meal == meal.key }
                             if (logs.isEmpty()) {
-                                Text("还没记", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("还没记", style = MaterialTheme.typography.bodySmall, color = onCardMuted)
                             } else {
                                 logs.forEach { log ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("• ${log.foodName}${if (log.amount.isNotBlank()) " (${log.amount})" else ""}${if (log.note.isNotBlank()) " — ${log.note}" else ""}", modifier = Modifier.weight(1f))
+                                        Text("• ${log.foodName}${if (log.amount.isNotBlank()) " (${log.amount})" else ""}${if (log.note.isNotBlank()) " — ${log.note}" else ""}", modifier = Modifier.weight(1f), color = onCard)
                                         IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteDiet(log) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.height(18.dp)) }
                                     }
                                 }
@@ -194,6 +208,7 @@ fun DietScreen(navController: NavHostController) {
 private fun getDayStart(y: Int, m: Int, d: Int): Long = Calendar.getInstance().apply { set(y, m - 1, d, 0, 0, 0); clear(Calendar.MILLISECOND) }.timeInMillis
 private fun Long.getDayOfMonth(): Int = Calendar.getInstance().apply { timeInMillis = this@getDayOfMonth }.get(Calendar.DAY_OF_MONTH)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun DietAddDialog(meal: MealInfo, foods: List<DietFood>, y: Int, m: Int, d: Int,
                           onDismiss: () -> Unit,
                           onSave: (DietLog) -> Unit,
@@ -206,10 +221,20 @@ private fun Long.getDayOfMonth(): Int = Calendar.getInstance().apply { timeInMil
         text = { Column {
             if (foods.isNotEmpty()) {
                 Text("常用食物（点击填入）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    foods.take(10).forEach { f ->
-                        Box(Modifier.padding(4.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp)).clickable { foodName = f.name }) {
-                            Text("${f.emoji}${f.name}", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                // 常用食物用 FlowRow 自动换行，避免第 5 个起被挤出/裁切
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    foods.take(12).forEach { f ->
+                        Box(Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp)).clickable { foodName = f.name }) {
+                            Text(
+                                "${f.emoji}${f.name}",
+                                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
                         }
                     }
                 }

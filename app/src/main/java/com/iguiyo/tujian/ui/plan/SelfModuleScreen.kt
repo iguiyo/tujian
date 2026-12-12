@@ -2,6 +2,7 @@ package com.iguiyo.tujian.ui.plan
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +44,8 @@ import com.iguiyo.tujian.data.db.entity.PlanGoal
 import com.iguiyo.tujian.data.model.TrackType
 import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -154,7 +156,12 @@ fun SelfModuleScreen(navController: NavHostController, moduleKey: String) {
 
 @Composable
 private fun ModulePlanCard(plan: PlanGoal, value: Double, done: Boolean, onCheck: () -> Unit, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    val tokens = styleTokens()
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        contentPadding = PaddingValues(0.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -162,11 +169,11 @@ private fun ModulePlanCard(plan: PlanGoal, value: Double, done: Boolean, onCheck
             Text(plan.icon, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.size(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(plan.name, fontWeight = FontWeight.Medium)
+                Text(plan.name, fontWeight = FontWeight.Medium, color = tokens.title)
                 Text(
                     "今日 ${fmt(value)}/${fmt(plan.targetValue)}${plan.unit} · ${plan.trackType}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (done) MaterialTheme.colorScheme.primary else tokens.body
                 )
             }
             if (done) {

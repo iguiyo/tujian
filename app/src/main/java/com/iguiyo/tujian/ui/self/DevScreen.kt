@@ -1,9 +1,9 @@
 ﻿package com.iguiyo.tujian.ui.self
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,8 +17,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,8 +49,12 @@ import com.iguiyo.tujian.data.db.entity.DevProgress
 import com.iguiyo.tujian.data.db.entity.DevProject
 import com.iguiyo.tujian.data.db.entity.DevTask
 import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
 import kotlinx.coroutines.launch
 
@@ -62,6 +66,7 @@ fun DevScreen(navController: NavHostController) {
     var filter by remember { mutableStateOf("全部") }
     var showAddProject by remember { mutableStateOf(false) }
     var selectedProject by remember { mutableStateOf<DevProject?>(null) }
+    var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     // 近 14 天进展记录趋势（全部项目）
     val selfDao = remember { AppGraph.database.selfDao() }
@@ -144,15 +149,15 @@ fun DevScreen(navController: NavHostController) {
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(filtered) { p ->
-                            Card(onClick = { selectedProject = p }) {
+                            ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { selectedProject = p }) {
                                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(p.name, fontWeight = FontWeight.Bold)
-                                        if (p.desc.isNotBlank()) Text(p.desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (p.desc.isNotBlank()) Text(p.desc, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
                                         Text(p.status, style = MaterialTheme.typography.labelSmall,
                                             color = when (p.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
                                     }
-                                    IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteDevProject(p); if (selectedProject?.id == p.id) selectedProject = null } }) {
+                                    IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevProject(p); if (selectedProject?.id == p.id) selectedProject = null } } }) {
                                         Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red)
                                     }
                                 }
@@ -165,6 +170,8 @@ fun DevScreen(navController: NavHostController) {
     }
 
     if (showAddProject) DevProjectAddDialog(onDismiss = { showAddProject = false }, onSave = { p -> scope.launch { AppGraph.database.selfDao().upsertDevProject(p); showAddProject = false } })
+
+    PendingDeleteDialog(pendingDelete, { pendingDelete = null }, "删除项目会把该项目下的任务与进展一起删除，且无法恢复。")
 }
 
 @Composable private fun DevProjectDetail(
@@ -182,14 +189,16 @@ fun DevScreen(navController: NavHostController) {
     var showAddTask by remember { mutableStateOf(false) }
     var showAddProgress by remember { mutableStateOf(false) }
     var showEditProject by remember { mutableStateOf(false) }
+    var editingProgress by remember { mutableStateOf<DevProgress?>(null) }
+    var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val doneCount = tasks.count { it.done }
 
     Column(Modifier.fillMaxSize().padding(scaffoldPadding).padding(16.dp)) {
-        Card {
+        ThemedCard(contentPadding = PaddingValues(0.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(current.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                if (current.desc.isNotBlank()) Text(current.desc, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (current.desc.isNotBlank()) Text(current.desc, color = styleTokens().body)
                 Spacer(Modifier.height(4.dp))
                 Row {
                     Text("状态: ", style = MaterialTheme.typography.labelMedium)
@@ -211,16 +220,16 @@ fun DevScreen(navController: NavHostController) {
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(220.dp)) {
             items(tasks) { t ->
-                Card {
+                ThemedCard(contentPadding = PaddingValues(0.dp)) {
                     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertDevTask(t.copy(done = !t.done)) } }) {
                             Icon(if (t.done) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null,
                                 tint = if (t.done) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary)
                         }
                         Text(t.content, modifier = Modifier.weight(1f),
-                            color = if (t.done) Color.Gray else MaterialTheme.colorScheme.onSurface)
+                            color = if (t.done) Color.Gray else styleTokens().title)
                         Text(t.priority, style = MaterialTheme.typography.labelSmall, color = when(t.priority){"高"->Color.Red;"低"->Color.Gray;else->Color.Unspecified})
-                        IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteDevTask(t) } }) {
+                        IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevTask(t) } } }) {
                             Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red)
                         }
                     }
@@ -238,8 +247,9 @@ fun DevScreen(navController: NavHostController) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(progress) { p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("· ${p.date} — ${p.content}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteDevProgress(p) } }) {
+                    Text("· ${DateUtils.formatDate(p.date)} — ${p.content}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { editingProgress = p }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", modifier = Modifier.height(18.dp)) }
+                    IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevProgress(p) } } }) {
                         Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.height(18.dp))
                     }
                 }
@@ -248,9 +258,12 @@ fun DevScreen(navController: NavHostController) {
         }
     }
 
-    if (showAddTask) DevTaskAddDialog({ showAddTask = false }) { scope.launch { AppGraph.database.selfDao().upsertDevTask(DevTask(projectId = project.id, content = it.content, priority = it.priority)) } }
-    if (showAddProgress) DevProgressAddDialog({ showAddProgress = false }) { scope.launch { AppGraph.database.selfDao().upsertDevProgress(DevProgress(projectId = project.id, date = System.currentTimeMillis(), content = it.content)); showAddProgress = false } }
+    if (showAddTask) DevTaskAddDialog({ showAddTask = false }) { scope.launch { AppGraph.database.selfDao().upsertDevTask(DevTask(projectId = project.id, content = it.content, priority = it.priority)) }; showAddTask = false }
+    if (showAddProgress) DevProgressAddDialog(projectId = project.id, initial = null, onDismiss = { showAddProgress = false }) { scope.launch { AppGraph.database.selfDao().upsertDevProgress(it) }; showAddProgress = false }
+    editingProgress?.let { p -> DevProgressAddDialog(projectId = project.id, initial = p, onDismiss = { editingProgress = null }) { scope.launch { AppGraph.database.selfDao().upsertDevProgress(it) }; editingProgress = null } }
     if (showEditProject) DevProjectAddDialog(onDismiss = { showEditProject = false }, onSave = { scope.launch { AppGraph.database.selfDao().upsertDevProject(current.copy(name = it.name, desc = it.desc, status = it.status)); showEditProject = false } }, initial = current)
+
+    PendingDeleteDialog(pendingDelete, { pendingDelete = null }, "删除后无法恢复，确定删除吗？")
 }
 
 @Composable private fun DevProjectAddDialog(onDismiss: () -> Unit, onSave: (DevProject) -> Unit, initial: DevProject? = null) {
@@ -289,10 +302,24 @@ fun DevScreen(navController: NavHostController) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
-@Composable private fun DevProgressAddDialog(onDismiss: () -> Unit, onSave: (DevProgress) -> Unit) {
-    var content by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("进展备注") },
-        text = { OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("备注内容") }, modifier = Modifier.fillMaxWidth()) },
-        confirmButton = { TextButton(onClick = { if (content.isNotBlank()) onSave(DevProgress(projectId = 0, date = System.currentTimeMillis(), content = content)) }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+@Composable private fun DevProgressAddDialog(projectId: Long, initial: DevProgress?, onDismiss: () -> Unit, onSave: (DevProgress) -> Unit) {
+    var content by remember { mutableStateOf(initial?.content ?: "") }
+    var date by remember { mutableStateOf(DateUtils.startOfDay(initial?.date ?: DateUtils.startOfToday())) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "添加进展备注" else "编辑进展备注") },
+        text = {
+            Column {
+                OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("备注内容") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { showDatePicker = true }) { Text("更改") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (content.isNotBlank()) onSave(DevProgress(id = initial?.id ?: 0, projectId = projectId, date = date, content = content)) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+    if (showDatePicker) DatePickerDialogCompat(initialMillis = date, onSelect = { date = DateUtils.startOfDay(it); showDatePicker = false }, onDismiss = { showDatePicker = false })
 }

@@ -4,6 +4,7 @@ import com.iguiyo.tujian.BuildConfig
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,17 +16,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,24 +37,37 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.ui.Routes
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
+import com.iguiyo.tujian.ui.theme.styleTopBarColors
+import com.iguiyo.tujian.ui.theme.themeSpec
 import com.iguiyo.tujian.util.FileUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(navController: NavHostController) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings by AppGraph.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = com.iguiyo.tujian.data.db.entity.AppSettings())
-    val storageInfo = runCatching {
-        val dirs = listOfNotNull(
-            ctx.filesDir,
-            ctx.cacheDir,
-            ctx.getExternalFilesDir(null)
-        )
-        dirs.filter { it.exists() }.sumOf { dir -> dir.walkTopDown().filter { f -> f.isFile }.sumOf { f -> f.length() } } / (1024 * 1024)
-    }.getOrDefault(0L)
+    // 目录遍历放到 IO 线程，避免在重组时扫描全目录导致卡顿
+    val storageInfo by produceState(initialValue = 0L, ctx) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val dirs = listOfNotNull(ctx.filesDir, ctx.cacheDir, ctx.getExternalFilesDir(null))
+                dirs.filter { it.exists() }
+                    .sumOf { dir -> dir.walkTopDown().filter { f -> f.isFile }.sumOf { f -> f.length() } } / (1024 * 1024)
+            }.getOrDefault(0L)
+        }
+    }
+
+    val tokens = styleTokens()
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("设置") }) }
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        topBar = { TopAppBar(title = { Text("设置") }, colors = styleTopBarColors()) }
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -62,13 +76,14 @@ fun SettingsScreen(navController: NavHostController) {
         ) {
             // ===== 数据管理 =====
             item {
-                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
+                ThemedCard(section = true, contentPadding = PaddingValues(0.dp)) {
                     Column {
                         Text(
                             "数据管理",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.title
                         )
                         SettingsRow(
                             icon = "💾",
@@ -88,13 +103,14 @@ fun SettingsScreen(navController: NavHostController) {
 
             // ===== 存储 =====
             item {
-                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
+                ThemedCard(section = true, contentPadding = PaddingValues(0.dp)) {
                     Column {
                         Text(
                             "存储",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.title
                         )
                         SettingsRow(
                             icon = "🧹",
@@ -114,13 +130,14 @@ fun SettingsScreen(navController: NavHostController) {
 
             // ===== AI 设置 =====
             item {
-                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
+                ThemedCard(section = true, contentPadding = PaddingValues(0.dp)) {
                     Column {
                         Text(
                             "AI 设置",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.title
                         )
                         SettingsRow(
                             icon = "🤖",
@@ -140,27 +157,49 @@ fun SettingsScreen(navController: NavHostController) {
 
             // ===== 外观 =====
             item {
-                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
+                ThemedCard(section = true, contentPadding = PaddingValues(0.dp)) {
                     Column {
                         Text(
                             "外观",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.title
                         )
                         SettingsRow(
                             icon = "🎨",
                             title = "主题",
-                            subtitle = settings.themeId,
+                            subtitle = themeSpec(settings.themeId).label,
                             onClick = { navController.navigate(Routes.THEME) }
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("⚡", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("性能模式", fontWeight = FontWeight.Medium, color = tokens.title)
+                                Text(
+                                    "关闭纹理、模糊与卡片装饰，提升低配设备流畅度",
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                    color = tokens.body
+                                )
+                            }
+                            Switch(
+                                checked = settings.performanceMode,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { AppGraph.themeManager.setPerformanceMode(enabled) }
+                                }
+                            )
+                        }
                     }
                 }
             }
 
             // ===== 关于 =====
             item {
-                Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
+                ThemedCard(section = true, contentPadding = PaddingValues(0.dp)) {
                     Column {
                         SettingsRow(
                             icon = "ℹ️",
@@ -172,13 +211,14 @@ fun SettingsScreen(navController: NavHostController) {
                 }
             }
 
-            item { Spacer(Modifier.height(40.dp)) }
+            item { Spacer(Modifier.height(80.dp)) }
         }
     }
 }
 
 @Composable
 private fun SettingsRow(icon: String, title: String, subtitle: String, onClick: () -> Unit) {
+    val t = styleTokens()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -189,13 +229,13 @@ private fun SettingsRow(icon: String, title: String, subtitle: String, onClick: 
         Text(icon, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontWeight = FontWeight.Medium, color = t.title)
+            Text(subtitle, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = t.body)
         }
         Icon(
             Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = null,
-            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            tint = t.body.copy(alpha = 0.6f)
         )
     }
 }

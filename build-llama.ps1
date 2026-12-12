@@ -1,7 +1,12 @@
-# ============================================================
+﻿# ============================================================
 # 图鉴 App - llama.cpp 手动构建脚本（Windows 版）
 # 解决 CMake Ninja generator 在中文路径 + cmd.exe 沙箱拦截下的构建问题
 # ============================================================
+param(
+    [ValidateSet('arm64-v8a', 'armeabi-v7a')]
+    [string]$Abi = 'arm64-v8a',
+    [switch]$NativeOnly
+)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $MyInvocation.MyCommand.Path
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
@@ -14,8 +19,11 @@ $substDrive = "$drive`:\"
 $ndkRoot    = "$drive`:\ndk\27.0.12077973"
 $cmakeBin   = "$drive`:\cmake\3.22.1\bin\cmake.exe"
 $ninjaBin   = "$drive`:\cmake\3.22.1\bin\ninja.exe"
-$outDir     = "$drive`:\.cxx\llama-manual"
-$jniLibs    = "$project\app\src\main\jniLibs\arm64-v8a"
+$stripBin   = "$ndkRoot\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe"
+$outDir     = "$drive`:\.cxx\llama-manual-$Abi"
+$jniLibs    = "$project\app\src\main\jniLibs\$Abi"
+# llamafile 的 FP16 实现需要 ARM64；ARMv7 使用通用 CPU 路径。
+$ggmlLlamaFile = if ($Abi -eq 'armeabi-v7a') { 'OFF' } else { 'ON' }
 
 Write-Host '========================================' -ForegroundColor Cyan
 Write-Host ' 图鉴 App - llama.cpp 原生库构建' -ForegroundColor Cyan
@@ -25,7 +33,7 @@ Write-Host '========================================' -ForegroundColor Cyan
 Write-Host ''
 Write-Host '[0/6] 建立 subst 映射 ' -NoNewline
 if (-not (Test-Path "$substDrive`cmake")) {
-    subst $drive $substSrc | Out-Null
+    subst "$drive`:" $substSrc | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host '失败' -ForegroundColor Red
         Write-Host 'subst 失败，请手动执行: subst T: "D:\图鉴"' -ForegroundColor Yellow
@@ -40,12 +48,12 @@ if (-not (Test-Path "$substDrive`cmake")) {
 Write-Host ''
 Write-Host '[1/6] cmake configure' -ForegroundColor Cyan
 Remove-Item $outDir -Recurse -Force -ErrorAction SilentlyContinue
-& $cmakeBin -H"$drive`:\app\src\main\cpp" -B$outDir -G Ninja `
+& $cmakeBin -S "$drive`:\app\src\main\cpp" -B "$outDir" -G Ninja `
     "-DCMAKE_SYSTEM_NAME=Android" `
     "-DCMAKE_SYSTEM_VERSION=26" `
     "-DANDROID_PLATFORM=android-26" `
-    "-DANDROID_ABI=arm64-v8a" `
-    "-DCMAKE_ANDROID_ARCH_ABI=arm64-v8a" `
+    "-DANDROID_ABI=$Abi" `
+    "-DCMAKE_ANDROID_ARCH_ABI=$Abi" `
     "-DANDROID_NDK=$ndkRoot" `
     "-DCMAKE_ANDROID_NDK=$ndkRoot" `
     "-DCMAKE_TOOLCHAIN_FILE=$ndkRoot\build\cmake\android.toolchain.cmake" `
@@ -53,6 +61,7 @@ Remove-Item $outDir -Recurse -Force -ErrorAction SilentlyContinue
     "-DCMAKE_C_COMPILER_WORKS=1" `
     "-DCMAKE_CXX_COMPILER_WORKS=1" `
     "-DGGML_OPENMP=OFF" "-DGGML_VULKAN=OFF" "-DGGML_METAL=OFF" "-DGGML_CUDA=OFF" `
+    "-DGGML_LLAMAFILE=$ggmlLlamaFile" `
     "-DGGML_RPC=OFF" "-DGGML_HIPBLAS=OFF" `
     "-DTHREADS_FOUND=1" "-DCMAKE_THREAD_LIBS_INIT=-latomic"
 if ($LASTEXITCODE -ne 0) { Write-Host 'cmake configure 失败'; exit 1 }
@@ -71,7 +80,6 @@ function Patch-NinjaFile {
         if ($line -match '^\s*PRE_LINK\s*=\s*cd \.\s*$') { continue }
         if ($line -match '^\s*POST_BUILD\s*=\s*cd \.\s*$') { continue }
         if ($line -match '^\s*restat\s*=\s*\$RESTAT\s*$') { continue }
-        if ($line -match 'regenerate-during-build') { continue }
 
         # 去掉整个 regenerate target block
         if ($line.TrimStart().StartsWith('build build.ninja:')) {
@@ -95,8 +103,8 @@ function Patch-NinjaFile {
             $body = $body -replace '^cd \.\s*&&\s*', ''
             $body = $body -replace '\s*&&\s*cd \.\s*$', ''
 
-            $cmdEq = if ($line -match 'command\s*=') { $line.IndexOf('command = ') } else { $line.IndexOf('COMMAND = ') }
-            $newLine = $line.Substring(0, $cmdEq + 10) + $body.Trim()
+            $commandPrefix = [regex]::Match($line, '(?i)^\s*command\s*=\s*').Value
+            $newLine = $commandPrefix + $body.Trim()
             $out.Add($newLine)
             continue
         }
@@ -138,31 +146,37 @@ Write-Host '  OK' -ForegroundColor Green
 
 # ---------- Step 5: 拷 .so 到 jniLibs ----------
 Write-Host ''
-Write-Host '[5/6] 拷贝 .so → jniLibs/arm64-v8a' -ForegroundColor Cyan
+Write-Host "[5/6] 拷贝 .so → jniLibs/$Abi" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $jniLibs | Out-Null
 $soFiles = Get-ChildItem $outDir -Recurse -Filter '*.so' -File
 foreach ($so in $soFiles) {
     $dest = Join-Path $jniLibs $so.Name
     Copy-Item $so.FullName $dest -Force
-    Write-Host ("    {0,-25} {1,6:N1} MB" -f $so.Name, ($so.Length/1MB))
+    & $stripBin --strip-unneeded $dest
+    if ($LASTEXITCODE -ne 0) { Write-Host "strip 失败：$($so.Name)"; exit 1 }
+    $stripped = Get-Item $dest
+    Write-Host ("    {0,-25} {1,6:N1} MB" -f $so.Name, ($stripped.Length/1MB))
 }
 Write-Host '  OK' -ForegroundColor Green
 
-# ---------- Step 6: assembleDebug ----------
-Write-Host ''
-Write-Host '[6/6] assembleDebug' -ForegroundColor Cyan
-$env:GRADLE_USER_HOME = "$env:USERPROFILE\.gradle"
-Push-Location $project
-try {
-    & .\gradlew.bat assembleDebug --no-daemon --console=plain
-} finally { Pop-Location }
-if ($LASTEXITCODE -ne 0) { Write-Host 'assembleDebug 失败'; exit 1 }
+if (-not $NativeOnly) {
+    # ---------- Step 6: assembleDebug ----------
+    Write-Host ''
+    Write-Host '[6/6] assembleDebug' -ForegroundColor Cyan
+    $env:GRADLE_USER_HOME = "$env:USERPROFILE\.gradle"
+    Push-Location $project
+    try {
+        & .\gradlew.bat assembleDebug --no-daemon --console=plain
+    } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { Write-Host 'assembleDebug 失败'; exit 1 }
 
-Write-Host ''
-Write-Host '========================================' -ForegroundColor Green
-Write-Host '  全部完成！' -ForegroundColor Green
-Write-Host '========================================' -ForegroundColor Green
-$apk = "$project\app\build\outputs\apk\debug\app-debug.apk"
-$apkInfo = Get-Item $apk
-Write-Host "APK: $apk"
-Write-Host ("大小: {0:N2} MB" -f ($apkInfo.Length/1MB))
+    Write-Host ''
+    Write-Host '========================================' -ForegroundColor Green
+    Write-Host '  全部完成！' -ForegroundColor Green
+    Write-Host '========================================' -ForegroundColor Green
+    Get-ChildItem "$project\app\build\outputs\apk\debug\*.apk" | ForEach-Object {
+        Write-Host ("APK: {0} ({1:N2} MB)" -f $_.FullName, ($_.Length / 1MB))
+    }
+} else {
+    Write-Host "原生库完成：$Abi（已跳过 APK 构建）" -ForegroundColor Green
+}

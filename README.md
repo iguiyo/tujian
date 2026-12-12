@@ -11,7 +11,24 @@
 | 📖 图鉴 | 多栏目自由记录（观影/读书/追剧/原创...），每栏目自定义字段 |
 | ✅ 计划 | 目标追踪 + 打卡日历，折线图查看趋势 |
 | 🤖 AI | 仅本地 GGUF 离线对话，思考折叠、流式输出 |
-| 👤 self | 健身 / 饮食 / 开发 / 自媒体 / 咨询 / 游戏 六个子模块 |
+| 👤 self | 计划 / 健身 / 饮食 / 开发 / 自媒体 / 咨询 / 游戏 / 图鉴总览 八个入口 |
+
+## 下载安装
+
+前往 **[v1.1.5 Release](https://github.com/iguiyo/tujian/releases/tag/v1.1.5)** 下载与设备架构匹配的安装包：
+
+- `arm64-v8a`：4.59 MiB，推荐，适用于绝大多数现代 Android 设备
+- `armeabi-v7a`：4.33 MiB，适用于旧的 32 位设备
+- 系统要求：Android 8.0（API 26）及以上
+
+当前安装包使用 debug 证书签名，便于直接安装体验；正式分发时可替换为独立发布签名。
+
+## 主题画风
+
+- **抽屉收纳**：木纹背景、奶油卡片、细边与抽屉拉手，提供明暗两套配色
+- **图书书页**：纸页横线、装订细节与钢笔色强调，提供明暗两套配色
+- **玻璃拟态**：半透明磨砂、真实背景模糊，无卡片描边与阴影，提供明暗两套配色
+- **性能模式**：在「设置 → 外观」中关闭纹理、模糊与装饰，优先保证低配设备流畅度
 
 ---
 
@@ -21,7 +38,7 @@
 
 **▶ 在线体验：<https://iguiyo.github.io/tujian/>**
 
-- 单文件实现，零外部依赖，手机浏览器打开体验最佳（界面按 390×844 设计）
+- 单文件实现，零外部依赖；支持三套主题材质、移动端安全区与不同屏幕尺寸
 - 也可直接看源码：[图鉴-交互原型.html](图鉴-交互原型.html)
 - 在线版仅用于演示界面与交互，数据不落库；实际功能请安装 APK
 
@@ -30,7 +47,7 @@
 ## 技术栈
 
 - Kotlin + Jetpack Compose（Material 3，单 Activity 导航）
-- Room v4（15 张数据表，含 self 专属表）
+- Room 2.6.1（数据库版本 9，含图鉴、self 与 AI 数据表）
 - WorkManager（模型下载、打卡提醒）
 - llama.cpp（本地 GGUF 推理，可选）
 - minSdk 26 / targetSdk 35 / JDK 17 / AGP 8.7
@@ -49,19 +66,34 @@ sdk.dir=D:\\your\\android-sdk
 .\gradlew.bat assembleDebug
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`
+产物按 ABI 拆分：
+
+- `app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`
+- `app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk`
+
+Release 构建会额外启用 R8、资源压缩与原生库压缩；原生构建脚本会自动剥离无用调试符号：
+
+```powershell
+.\gradlew.bat assembleRelease
+```
+
+产物位于 `app/build/outputs/apk/release/`。
 
 > 项目路径允许包含中文（gradle.properties 已开启 `android.overridePathCheck=true`）。
 
 ### 启用本地 GGUF 推理（可选）
 
-默认安装包**已内置** arm64-v8a 的 llama.cpp 原生库，导入/下载 GGUF 模型后即可离线对话。
+安装包内置 arm64-v8a 与 armeabi-v7a 的 llama.cpp 原生库，导入/下载 GGUF 模型后即可离线对话。直接构建 APK 会使用仓库中的预编译 `.so`，无需安装 NDK。
+
+仅在需要重新编译原生库时，先将 llama.cpp 源码放入 `app/src/main/cpp/llama.cpp/`（该目录不入库），再分别执行：
 
 ```powershell
-.\build-llama.ps1
+.\build-llama.ps1 -Abi arm64-v8a -NativeOnly
+.\build-llama.ps1 -Abi armeabi-v7a -NativeOnly
+.\gradlew.bat assembleRelease
 ```
 
-脚本自动检查 NDK r27c + CMake 3.22.1 + ninja + llama.cpp 源码，构建带 `libllama_jni.so` 的 APK。首次 native 编译约 10–15 分钟。
+脚本使用项目内置 NDK r27 + CMake 3.22.1 + ninja 与 `app/src/main/cpp/llama.cpp` 源码，生成 `libllama_jni.so` 等原生库。省略 `-NativeOnly` 时会继续构建 Debug APK。
 
 ## 目录结构
 
@@ -69,7 +101,7 @@ sdk.dir=D:\\your\\android-sdk
 app/src/main/java/com/iguiyo/tujian
 ├── ai/              # LlamaEngine + NativeLlamaEngine + LocalModelManager + 模型下载
 ├── data/
-│   ├── db/          # Room v4（15 张表：图鉴/计划/self 6 模块/AI 设置）
+│   ├── db/          # Room（数据库版本 9：图鉴/计划/self/AI 设置）
 │   └── entity/      # 数据实体
 ├── ui/
 │   ├── gallery/     # 图鉴多栏目
@@ -77,11 +109,11 @@ app/src/main/java/com/iguiyo/tujian
 │   ├── ai/          # ChatScreen + ModelManageScreen + ThinkSplitter
 │   ├── self/        # 健身 + 饮食 + 开发 + 自媒体 + 咨询 + 游戏 + StableCalendar
 │   ├── profile/     # 设置 / 备份 / 存储清理 / 关于
-│   └── theme/       # 7 套主题
+│   └── theme/       # 三套主题材质、明暗配色、Haze 模糊与性能模式
 ├── util/            # ExportDirProvider + WordExporter + PdfExporter + BackupManager + ThinkSplitter
 └── worker/          # 模型下载 Worker
 app/src/main/cpp/    # llama.cpp 源码 + llama_jni.cpp（JNI 桥接）
-app/src/main/jniLibs/arm64-v8a/  # 预编译的 5 个 .so（可选）
+app/src/main/jniLibs/    # 两种 ABI 各自的 llama.cpp 预编译原生库
 ```
 
 ## 数据与隐私

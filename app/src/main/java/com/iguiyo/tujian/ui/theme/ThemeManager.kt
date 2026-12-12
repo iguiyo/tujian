@@ -16,11 +16,19 @@ class ThemeManager(private val repository: SettingsRepository) {
         .map { it.dynamicColor }
         .distinctUntilChanged()
 
+    val performanceMode: Flow<Boolean> = repository.settings
+        .map { it.performanceMode }
+        .distinctUntilChanged()
+
     suspend fun setTheme(id: String) {
         repository.update { it.copy(themeId = id) }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
         repository.update { it.copy(dynamicColor = enabled) }
+    }
+
+    suspend fun setPerformanceMode(enabled: Boolean) {
+        repository.update { it.copy(performanceMode = enabled) }
     }
 }

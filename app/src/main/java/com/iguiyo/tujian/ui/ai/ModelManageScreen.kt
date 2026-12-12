@@ -15,14 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +56,8 @@ import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.InfoRow
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.components.toast
+import com.iguiyo.tujian.ui.theme.ThemedCard
+import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -153,9 +152,10 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
         ) {
             if (!AppGraph.runtimeModelManager.nativeAvailable) {
                 item {
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ThemedCard(
+                        tint = MaterialTheme.colorScheme.error,
+                        contentPadding = PaddingValues(0.dp),
+                        radius = 12.dp
                     ) {
                         Text(
                             "当前安装包未内置 llama.cpp 原生库（libllama_jni.so），本地推理暂不可用。\n" +
@@ -228,9 +228,9 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                 items(models, key = { it.id }) { model ->
                     var menuOpen by remember { mutableStateOf(false) }
                     val isLoaded = runtime.status == RuntimeStatus.LOADED && runtime.modelId == model.id
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ThemedCard(
+                        contentPadding = PaddingValues(0.dp),
+                        radius = 14.dp
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -238,7 +238,7 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(model.displayName, fontWeight = FontWeight.SemiBold)
+                                    Text(model.displayName, fontWeight = FontWeight.SemiBold, color = styleTokens().title)
                                     if (isLoaded) {
                                         Spacer(Modifier.size(6.dp))
                                         Text(
@@ -256,7 +256,7 @@ fun ModelManageScreen(navController: NavHostController, onBack: () -> Unit) {
                                         if (model.verified) "已校验" else "未校验"
                                     ).joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = styleTokens().body
                                 )
                             }
                             Box {
