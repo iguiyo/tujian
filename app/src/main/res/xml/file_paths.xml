@@ -9,4 +9,8 @@
     <external-files-path
         name="external_files"
         path="." />
+    <!-- 部分机型仍可写入公共 Documents，补上映射，避免「外部打开」找不到 root -->
+    <external-path
+        name="public_documents"
+        path="Documents/图鉴导出/" />
 </paths>

@@ -365,13 +365,26 @@ private fun openExportFile(context: Context, file: File) {
         "doc" -> "application/msword"
         else -> "*/*"
     }
-    runCatching {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val authority = "${context.packageName}.fileprovider"
+    try {
+        // 文件可能落在公共 Documents（不在 FileProvider 映射里），失败时复制到缓存再打开
+        val uri = runCatching { FileProvider.getUriForFile(context, authority, file) }
+            .getOrElse {
+                val copy = File(context.cacheDir, file.name)
+                file.copyTo(copy, overwrite = true)
+                FileProvider.getUriForFile(context, authority, copy)
+            }
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // 部分接收方只认 ClipData 里的 URI 授权
+            clipData = android.content.ClipData.newRawUri(file.name, uri)
         }
         context.startActivity(intent)
-    }.onFailure { context.toast("无法打开：${it.message}") }
+    } catch (e: android.content.ActivityNotFoundException) {
+        context.toast("没有找到能打开该文件的应用")
+    } catch (e: Exception) {
+        context.toast("无法打开：${e.message ?: "未知错误"}")
+    }
 }

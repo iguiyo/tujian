@@ -1,5 +1,12 @@
 package com.iguiyo.tujian.ui.components
 
+import android.app.Activity
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -27,11 +34,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -44,7 +54,10 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -53,7 +66,9 @@ import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.ImageUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -98,6 +113,9 @@ fun MiniLineChart(
 
     var selected by remember { mutableStateOf<ChartPoint?>(null) }
     val graphicsLayer = rememberGraphicsLayer()
+    val currentPoints by rememberUpdatedState(points)
+    val view = LocalView.current
+    var exportBounds by remember { mutableStateOf<Rect?>(null) }
 
     val maxValue = points.maxOf { it.value }
     val minValue = points.minOf { it.value }
@@ -108,6 +126,7 @@ fun MiniLineChart(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { exportBounds = it.boundsInWindow() }
                 .drawWithContent {
                     graphicsLayer.record { this@drawWithContent.drawContent() }
                     drawLayer(graphicsLayer)
@@ -117,28 +136,27 @@ fun MiniLineChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .pointerInput(points) {
+                .pointerInput(Unit) {
                     detectTapGestures { offset ->
+                        val pts = currentPoints
+                        if (pts.isEmpty()) return@detectTapGestures
                         val padPx = 14.dp.toPx()
                         val chartWidth = (size.width - padPx * 2).coerceAtLeast(1f)
                         fun xOf(index: Int): Float =
-                            if (points.size == 1) size.width / 2f
-                            else padPx + chartWidth * index / (points.size - 1).toFloat()
+                            if (pts.size == 1) size.width / 2f
+                            else padPx + chartWidth * index / (pts.size - 1).toFloat()
 
-                        var bestIndex = -1
+                        // 点击总是命中横向最近的数据点，不再因为阈值过小而丢失点击
+                        var bestIndex = 0
                         var bestDistance = Float.MAX_VALUE
-                        points.indices.forEach { index ->
+                        pts.indices.forEach { index ->
                             val distance = abs(offset.x - xOf(index))
                             if (distance < bestDistance) {
                                 bestDistance = distance
                                 bestIndex = index
                             }
                         }
-                        if (bestIndex < 0) return@detectTapGestures
-                        // 热区：半个点间距与 22dp 取较大值，保证小屏和密点都好点
-                        val spacing = if (points.size > 1) chartWidth / (points.size - 1) else size.width.toFloat()
-                        val threshold = max(spacing / 2f, 22.dp.toPx())
-                        if (bestDistance <= threshold) selected = points[bestIndex]
+                        selected = pts[bestIndex]
                     }
                 }
         ) {
@@ -240,6 +258,8 @@ fun MiniLineChart(
             ChartExportRow(
                 name = exportName,
                 layer = graphicsLayer,
+                view = view,
+                bounds = exportBounds,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.End)
             )
         }
@@ -352,6 +372,9 @@ fun MultiLineChart(
 
     var selected by remember(dates, series) { mutableStateOf<Int?>(null) }
     val graphicsLayer = rememberGraphicsLayer()
+    val currentDates by rememberUpdatedState(dates)
+    val view = LocalView.current
+    var exportBounds by remember { mutableStateOf<Rect?>(null) }
 
     val maxValue = series.maxOf { line -> line.values.maxOrNull() ?: 0f }
     val minValue = min(0f, series.minOf { line -> line.values.minOrNull() ?: 0f })
@@ -361,6 +384,7 @@ fun MultiLineChart(
       Column(
           modifier = Modifier
               .fillMaxWidth()
+              .onGloballyPositioned { exportBounds = it.boundsInWindow() }
               .drawWithContent {
                   graphicsLayer.record { this@drawWithContent.drawContent() }
                   drawLayer(graphicsLayer)
@@ -389,27 +413,27 @@ fun MultiLineChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .pointerInput(dates) {
+                .pointerInput(Unit) {
                     detectTapGestures { offset ->
+                        val days = currentDates
+                        if (days.isEmpty()) return@detectTapGestures
                         val padPx = 14.dp.toPx()
                         val chartWidth = (size.width - padPx * 2).coerceAtLeast(1f)
                         fun xOf(index: Int): Float =
-                            if (dates.size == 1) size.width / 2f
-                            else padPx + chartWidth * index / (dates.size - 1).toFloat()
+                            if (days.size == 1) size.width / 2f
+                            else padPx + chartWidth * index / (days.size - 1).toFloat()
 
-                        var bestIndex = -1
+                        // 点击总是命中横向最近的日期，避免小热区导致点了没反应
+                        var bestIndex = 0
                         var bestDistance = Float.MAX_VALUE
-                        dates.indices.forEach { index ->
+                        days.indices.forEach { index ->
                             val distance = abs(offset.x - xOf(index))
                             if (distance < bestDistance) {
                                 bestDistance = distance
                                 bestIndex = index
                             }
                         }
-                        if (bestIndex < 0) return@detectTapGestures
-                        val spacing = if (dates.size > 1) chartWidth / (dates.size - 1) else size.width.toFloat()
-                        val threshold = max(spacing / 2f, 22.dp.toPx())
-                        if (bestDistance <= threshold) selected = bestIndex
+                        selected = bestIndex
                     }
                 }
         ) {
@@ -489,6 +513,8 @@ fun MultiLineChart(
             ChartExportRow(
                 name = exportName,
                 layer = graphicsLayer,
+                view = view,
+                bounds = exportBounds,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.End)
             )
         }
@@ -534,21 +560,68 @@ fun MultiLineChart(
 
 /** 图表右下角的「导出图片」按钮：把当前图表截屏存进导出目录 */
 @Composable
-private fun ChartExportRow(name: String, layer: GraphicsLayer, modifier: Modifier = Modifier) {
+private fun ChartExportRow(
+    name: String,
+    layer: GraphicsLayer,
+    view: View,
+    bounds: Rect?,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     TextButton(
         onClick = {
             scope.launch {
                 runCatching {
-                    val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                    val bitmap = captureChartBitmap(context, view, bounds, layer)
                     withContext(Dispatchers.IO) { ImageUtils.saveChartPng(context, bitmap, name) }
                 }.onSuccess { context.toast("图表已保存：${it.parentFile?.name}/${it.name}") }
-                    .onFailure { context.toast("导出图片失败：${it.message}") }
+                    .onFailure { context.toast("导出图片失败：${it.message ?: "未知错误"}") }
             }
         },
         modifier = modifier
     ) {
         Text("导出图片", style = MaterialTheme.typography.labelSmall)
     }
+}
+
+/**
+ * 把图表转成位图：
+ * 1) 优先用 GraphicsLayer 直接取图（分辨率最清晰）；
+ * 2) 部分机型/时机取不到时，等一帧重试；
+ * 3) 仍失败则用 PixelCopy 抓取屏幕上图表所在区域兜底。
+ */
+private suspend fun captureChartBitmap(
+    context: android.content.Context,
+    view: View,
+    bounds: Rect?,
+    layer: GraphicsLayer
+): Bitmap {
+    runCatching { withFrameNanos { } }
+    val fromLayer = runCatching { layer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+    if (fromLayer != null && fromLayer.width > 0 && fromLayer.height > 0) {
+        return if (fromLayer.config == Bitmap.Config.HARDWARE) {
+            fromLayer.copy(Bitmap.Config.ARGB_8888, false) ?: fromLayer
+        } else fromLayer
+    }
+
+    val window = (context as? Activity)?.window
+    if (window != null && bounds != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val left = bounds.left.toInt().coerceAtLeast(0)
+        val top = bounds.top.toInt().coerceAtLeast(0)
+        val right = bounds.right.toInt().coerceAtLeast(left + 1)
+        val bottom = bounds.bottom.toInt().coerceAtLeast(top + 1)
+        val bitmap = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
+        val code = suspendCancellableCoroutine { cont ->
+            PixelCopy.request(
+                window,
+                android.graphics.Rect(left, top, right, bottom),
+                bitmap,
+                { result -> cont.resume(result) },
+                Handler(Looper.getMainLooper())
+            )
+        }
+        if (code == PixelCopy.SUCCESS) return bitmap
+    }
+    throw IllegalStateException("图表还没有绘制完成，请稍后再试")
 }

@@ -120,6 +120,25 @@ private fun fmt(v: Double): String =
     if (v == v.toLong().toDouble()) v.toLong().toString()
     else String.format(Locale.getDefault(), "%.1f", v)
 
+/** 首页顶部问候语 */
+private fun greetingText(): String {
+    val hour = java.time.LocalTime.now().hour
+    return when {
+        hour < 6 -> "凌晨好"
+        hour < 12 -> "早上好"
+        hour < 14 -> "中午好"
+        hour < 18 -> "下午好"
+        else -> "晚上好"
+    }
+}
+
+/** 首页顶部日期：12月13日 周日 */
+private fun greetingDateText(): String {
+    val date = java.time.LocalDate.now()
+    val weeks = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+    return "${date.monthValue}月${date.dayOfMonth}日 ${weeks[date.dayOfWeek.value - 1]}"
+}
+
 /** 行内一键打卡的反馈文案 */
 internal fun fastCheckToast(plan: PlanGoal, before: Double, added: Boolean): String {
     val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
@@ -220,7 +239,16 @@ fun SelfHomeScreen(navController: NavHostController) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("今日计划") },
+                title = {
+                    Column {
+                        Text(greetingText(), fontWeight = FontWeight.Bold)
+                        Text(
+                            greetingDateText(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 actions = {
                     TextButton(onClick = { showOrder = true }) { Text("排序") }
                 }

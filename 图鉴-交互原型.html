@@ -652,7 +652,8 @@
         progress:[ { id:nid(), date:"12-11", text:"快速打卡改为每次 +1" } ] }
     ],
     media:{ inspiration:[ { id:nid(), title:"为什么我卸载了所有云笔记", type:"视频", note:"对比本地存储" } ],
-            videos:[ { id:nid(), title:"图鉴 App 演示", play:12800, like:420, fav:180, comment:63 } ],
+            videos:[ { id:nid(), date:daysAgoISO(2), title:"图鉴 App 演示", play:12800, like:420, fav:180, comment:63 },
+                     { id:nid(), date:daysAgoISO(1), title:"图鉴 App 演示", play:15600, like:505, fav:212, comment:71 } ],
             income:[ { id:nid(), date:daysAgoISO(1), name:"B 站创作激励", amount:326.5 } ] },
     consult:{ clients:[ { id:nid(), name:"张先生", contact:"微信", status:"进行中" } ],
               projects:[ { id:nid(), name:"小程序改版", client:"张先生", status:"进行中" } ],
@@ -2090,12 +2091,16 @@
   PAGES["mod-media"] = function(){
     const md = selfData.media;
     const tab = state.seg.media;
-    const totalPlay = md.videos.reduce((s, v) => s + v.play, 0);
+    const latestByTitle = {};
+    md.videos.forEach(v => {
+      if (!latestByTitle[v.title] || v.date > latestByTitle[v.title].date) latestByTitle[v.title] = v;
+    });
+    const totalPlay = Object.values(latestByTitle).reduce((s, v) => s + v.play, 0);
     const income = md.income.reduce((s, i) => s + i.amount, 0);
     let html = `<div class="stat-grid">
         <div class="stat-box"><b>${totalPlay.toLocaleString()}</b><span>总播放</span></div>
         <div class="stat-box"><b>¥${income.toFixed(0)}</b><span>已收收益</span></div>
-        <div class="stat-box"><b>${md.videos.length}</b><span>视频数</span></div>
+        <div class="stat-box"><b>${Object.keys(latestByTitle).length}</b><span>视频数</span></div>
       </div>
       <div class="seg">${["选题灵感","视频数据","收益记录"].map(s =>
         `<button class="${tab === s ? "on" : ""}" data-mtab="${s}">${s}</button>`).join("")}</div>`;
@@ -2108,12 +2113,18 @@
           <button class="del" data-mdel="inspiration:${x.id}">🗑</button></div>`;
       });
     } else if (tab === "视频数据"){
-      if (!md.videos.length) html += `<div class="empty-sm">还没有视频数据，点右下角添加</div>`;
-      md.videos.forEach(x => {
-        html += `<div class="li"><span class="em">🎬</span>
-          <div class="lt"><b>${esc(x.title)}</b>
-            <span>播放 ${x.play} · 赞 ${x.like} · 藏 ${x.fav} · 评 ${x.comment}</span></div>
-          <button class="del" data-mdel="videos:${x.id}">🗑</button></div>`;
+      const groups = {};
+      md.videos.forEach(v => { (groups[v.title] = groups[v.title] || []).push(v); });
+      const titles = Object.keys(groups);
+      if (!titles.length) html += `<div class="empty-sm">还没有视频数据，点右下角添加</div>`;
+      titles.forEach(title => {
+        const arr = groups[title].slice().sort((a, b) => a.date.localeCompare(b.date));
+        const last = arr[arr.length - 1];
+        html += `<div class="li" data-mvideo="${encodeURIComponent(title)}"><span class="em">🎬</span>
+          <div class="lt"><b>${esc(title)}</b>
+            <span>最新：播放 ${last.play} · 赞 ${last.like} · 藏 ${last.fav} · 评 ${last.comment}</span>
+            <span>记录 ${arr.length} 次 · 最近 ${mdLabel(last.date)}</span></div>
+          <span class="ar">›</span></div>`;
       });
     } else {
       if (!md.income.length) html += `<div class="empty-sm">还没有收益记录，点右下角添加</div>`;
@@ -2131,6 +2142,9 @@
       bind(){
         $$("#pageBody [data-mtab]").forEach(b => b.addEventListener("click", () => {
           state.seg.media = b.dataset.mtab; rerender();
+        }));
+        $$("#pageBody [data-mvideo]").forEach(el => el.addEventListener("click", () => {
+          openPage("mediaVideo", el.dataset.mvideo);
         }));
         $$("#pageBody [data-mdel]").forEach(b => b.addEventListener("click", () => {
           const kv = b.dataset.mdel.split(":");
@@ -2152,17 +2166,20 @@
         rerender(); toast("已添加选题");
       });
     } else if (tab === "视频数据"){
-      showForm("添加视频数据", [
+      showForm("记录视频数据", [
         { key:"title", label:"视频标题", type:"text" },
+        { key:"date", label:"数据记录时间", type:"date", value:todayISO() },
         { key:"play", label:"播放量", type:"number", value:"0" },
         { key:"like", label:"点赞", type:"number", value:"0" },
         { key:"fav", label:"收藏", type:"number", value:"0" },
         { key:"comment", label:"评论", type:"number", value:"0" }
       ], out => {
         if (!out.title){ toast("请填写视频标题"); return; }
-        selfData.media.videos.unshift({ id:nid(), title:out.title, play:Number(out.play) || 0,
-          like:Number(out.like) || 0, fav:Number(out.fav) || 0, comment:Number(out.comment) || 0 });
-        rerender(); renderSelf(); toast("已添加视频数据");
+        selfData.media.videos.push({ id:nid(), title:out.title, date:out.date || todayISO(),
+          play:Number(out.play) || 0, like:Number(out.like) || 0,
+          fav:Number(out.fav) || 0, comment:Number(out.comment) || 0 });
+        normalizeVideoSeries(out.title);
+        rerender(); renderSelf(); toast("已记录视频数据");
       });
     } else {
       showForm("添加收益记录", [
@@ -2175,6 +2192,81 @@
       });
     }
   }
+
+  // 播放/点赞等是累计值：同一条曲线里按日期只增不减
+  function normalizeVideoSeries(title){
+    const arr = selfData.media.videos.filter(v => v.title === title).sort((a, b) => a.date.localeCompare(b.date));
+    let p = 0, l = 0, f = 0, c = 0;
+    arr.forEach(v => {
+      v.play = Math.max(v.play, p); v.like = Math.max(v.like, l);
+      v.fav = Math.max(v.fav, f); v.comment = Math.max(v.comment, c);
+      p = v.play; l = v.like; f = v.fav; c = v.comment;
+    });
+  }
+
+  /* 单个视频的数据历史（按日期多次记录） */
+  PAGES["mediaVideo"] = function(titleEnc){
+    const title = decodeURIComponent(titleEnc || "");
+    const list = selfData.media.videos.filter(v => v.title === title).sort((a, b) => b.date.localeCompare(a.date));
+    const latest = list[0];
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${list.length}</b><span>记录次数</span></div>
+        <div class="stat-box"><b>${latest ? latest.play.toLocaleString() : 0}</b><span>最新播放</span></div>
+        <div class="stat-box"><b>${latest ? latest.like : 0}</b><span>最新点赞</span></div>
+      </div>
+      <div class="page-hint">同一个视频按日期记录数据，播放量等累计指标只会增加。</div>`;
+    list.forEach(v => {
+      html += `<div class="li">
+        <div class="lt"><b>${mdLabel(v.date)}</b><span>播放 ${v.play} · 赞 ${v.like} · 藏 ${v.fav} · 评 ${v.comment}</span></div>
+        <button class="pick" data-vedit="${v.id}">编辑</button>
+        <button class="del" data-vdel="${v.id}">🗑</button>
+      </div>`;
+    });
+    return {
+      title:"🎬 " + esc(title), fab:"＋ 记录某天数据", back:"mod-media",
+      html,
+      onFab: () => {
+        const base = latest || { play:0, like:0, fav:0, comment:0 };
+        showForm("记录视频数据", [
+          { key:"date", label:"数据记录时间", type:"date", value:todayISO() },
+          { key:"play", label:"播放量", type:"number", value:String(base.play) },
+          { key:"like", label:"点赞", type:"number", value:String(base.like) },
+          { key:"fav", label:"收藏", type:"number", value:String(base.fav) },
+          { key:"comment", label:"评论", type:"number", value:String(base.comment) }
+        ], out => {
+          selfData.media.videos.push({ id:nid(), title, date:out.date || todayISO(),
+            play:Number(out.play) || 0, like:Number(out.like) || 0,
+            fav:Number(out.fav) || 0, comment:Number(out.comment) || 0 });
+          normalizeVideoSeries(title);
+          rerender(); renderSelf(); toast("已记录");
+        });
+      },
+      bind(){
+        $$("#pageBody [data-vedit]").forEach(b => b.addEventListener("click", () => {
+          const v = selfData.media.videos.find(x => String(x.id) === b.dataset.vedit);
+          if (!v) return;
+          showForm("编辑视频数据", [
+            { key:"date", label:"数据记录时间", type:"date", value:v.date },
+            { key:"play", label:"播放量", type:"number", value:String(v.play) },
+            { key:"like", label:"点赞", type:"number", value:String(v.like) },
+            { key:"fav", label:"收藏", type:"number", value:String(v.fav) },
+            { key:"comment", label:"评论", type:"number", value:String(v.comment) }
+          ], out => {
+            v.date = out.date || v.date;
+            v.play = Number(out.play) || 0; v.like = Number(out.like) || 0;
+            v.fav = Number(out.fav) || 0; v.comment = Number(out.comment) || 0;
+            normalizeVideoSeries(title);
+            rerender(); renderSelf(); toast("已保存");
+          });
+        }));
+        $$("#pageBody [data-vdel]").forEach(b => b.addEventListener("click", () => {
+          const i = selfData.media.videos.findIndex(x => String(x.id) === b.dataset.vdel);
+          if (i >= 0) selfData.media.videos.splice(i, 1);
+          rerender(); renderSelf(); toast("已删除");
+        }));
+      }
+    };
+  };
 
   /* 咨询工作 */
   PAGES["mod-consult"] = function(){

@@ -76,12 +76,17 @@ fun MediaScreen(navController: NavHostController) {
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Any?>(null) }
     var platform by remember { mutableStateOf("b站") }
+    var historyTitle by remember { mutableStateOf<String?>(null) }
+    var addSnapshotTitle by remember { mutableStateOf<String?>(null) }
 
     val ideas by AppGraph.database.selfDao().mediaIdeas().collectAsStateWithLifecycle(initialValue = emptyList())
     val videos by AppGraph.database.selfDao().mediaVideos().collectAsStateWithLifecycle(initialValue = emptyList())
     val incomes by AppGraph.database.selfDao().mediaIncomes().collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val totalViews = videos.sumOf { it.views }
+    // 同一个视频会有多条「某天的数据」，播放/点赞等取最新一条，不能把历史快照相加
+    val latestVideos = videos.groupBy { it.platform to it.title }
+        .map { entry -> entry.value.maxByOrNull { it.publishDate } ?: entry.value.first() }
+    val totalViews = latestVideos.sumOf { it.views }
     val totalIncome = incomes.filter { it.received }.sumOf { it.amount }
     val monthStart = DateUtils.startOfMonth(DateUtils.startOfToday())
     val monthIncome = incomes.filter { it.date >= monthStart && it.received }.sumOf { it.amount }
@@ -96,23 +101,26 @@ fun MediaScreen(navController: NavHostController) {
     val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
     val platformVideos = videos.filter { it.platform == platform }
     val platformIncomes = incomes.filter { it.platform == platform }
-    // 视频数据：每条折线是一个视频，只在「发布时间点」显示该视频当时的播放量（不是累计曲线）
-    val videoSeries = platformVideos
-        .filter { DateUtils.startOfDay(it.publishDate) >= trendDates.first() }
-        .sortedByDescending { it.views }
+    // 视频数据按标题合并：每个视频的多次记录形成一条「播放量变化」曲线（缺失日期沿用上一次的值）
+    val videoGroups: Map<String, List<MediaVideo>> = platformVideos
+        .groupBy { it.title }
+        .mapValues { entry -> entry.value.sortedBy { it.publishDate } }
+    val videoSeries = videoGroups.entries
+        .sortedByDescending { it.value.last().views }
         .take(6)
-        .mapIndexed { index, video ->
-            val publishDay = DateUtils.startOfDay(video.publishDate)
+        .mapIndexed { index, entry ->
+            val snapshots = entry.value
             ChartSeries(
-                name = video.title,
-                values = trendDates.map { date -> if (date == publishDay) video.views.toFloat() else 0f },
+                name = entry.key,
+                values = trendDates.map { date ->
+                    snapshots.lastOrNull { DateUtils.startOfDay(it.publishDate) <= date }
+                        ?.views?.toFloat() ?: 0f
+                },
                 color = ChartColors[index % ChartColors.size],
                 details = trendDates.map { date ->
-                    if (date == publishDay) {
-                        "播放 ${video.views} · 点赞 ${video.likes} · 收藏 ${video.collects} · 评论 ${video.comments}"
-                    } else {
-                        ""
-                    }
+                    snapshots.lastOrNull { DateUtils.startOfDay(it.publishDate) == date }?.let { s ->
+                        "播放 ${s.views} · 点赞 ${s.likes} · 收藏 ${s.collects} · 评论 ${s.comments}"
+                    } ?: ""
                 }
             )
         }
@@ -186,7 +194,7 @@ fun MediaScreen(navController: NavHostController) {
                     }
                     "video" -> {
                         item {
-                            SectionCard(title = "趋势 · 各视频发布当日播放量（近 14 天）") {
+                            SectionCard(title = "趋势 · 各视频播放量变化（近 14 天）") {
                                 MultiLineChart(
                                     dates = trendDates,
                                     series = videoSeries,
@@ -195,26 +203,32 @@ fun MediaScreen(navController: NavHostController) {
                                 )
                             }
                         }
-                        items(videos.filter { it.platform == platform }) { v ->
-                            ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { editing = v }) {
+                        items(videoGroups.entries.toList(), key = { it.key }) { entry ->
+                            val snapshots = entry.value
+                            val latest = snapshots.last()
+                            ThemedCard(contentPadding = PaddingValues(0.dp), onClick = { historyTitle = entry.key }) {
                                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(v.title, fontWeight = FontWeight.Bold)
+                                        Text(latest.title, fontWeight = FontWeight.Bold)
                                         Row {
-                                            Text("▶️ ${v.views}", Modifier.weight(1f))
-                                            Text("👍 ${v.likes}", Modifier.weight(1f))
-                                            Text("⭐ ${v.collects}", Modifier.weight(1f))
-                                            Text("💬 ${v.comments}", Modifier.weight(1f))
+                                            Text("▶️ ${latest.views}", Modifier.weight(1f))
+                                            Text("👍 ${latest.likes}", Modifier.weight(1f))
+                                            Text("⭐ ${latest.collects}", Modifier.weight(1f))
+                                            Text("💬 ${latest.comments}", Modifier.weight(1f))
                                         }
-                                        Text(DateUtils.formatDate(v.publishDate), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                                        Text(
+                                            "记录 ${snapshots.size} 次 · 最近 ${DateUtils.formatDate(latest.publishDate)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = styleTokens().body
+                                        )
                                         MediaThumbRow(
-                                            imagePath = v.imagePath,
-                                            videoPath = v.videoPath,
+                                            imagePath = latest.imagePath,
+                                            videoPath = latest.videoPath,
                                             modifier = Modifier.padding(top = 6.dp),
                                             size = 56.dp
                                         )
                                     }
-                                    IconButton(onClick = { pendingDelete = { scope.launch { deleteAttachments(AppGraph.appContext, v.imagePath, v.videoPath); AppGraph.database.selfDao().deleteMediaVideo(v) } } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
+                                    Text("›", color = styleTokens().body)
                                 }
                             }
                         }
@@ -252,23 +266,154 @@ fun MediaScreen(navController: NavHostController) {
         }
     }
 
-    if (showAdd || editing != null) MediaAddDialog(tab, platform, editing, { showAdd = false; editing = null }) { item ->
-        scope.launch {
-            when (item) {
-                is MediaIdea -> AppGraph.database.selfDao().upsertMediaIdea(item)
-                is MediaVideo -> AppGraph.database.selfDao().upsertMediaVideo(item)
-                is MediaIncome -> AppGraph.database.selfDao().upsertMediaIncome(item)
+    historyTitle?.let { title ->
+        val snapshots = videoGroups[title].orEmpty().sortedByDescending { it.publishDate }
+        VideoHistoryDialog(
+            title = title,
+            snapshots = snapshots,
+            onAdd = {
+                addSnapshotTitle = title
+                historyTitle = null
+            },
+            onEdit = { snapshot ->
+                editing = snapshot
+                historyTitle = null
+            },
+            onDelete = { snapshot ->
+                if (snapshots.size <= 1) historyTitle = null
+                pendingDelete = {
+                    scope.launch {
+                        deleteAttachments(AppGraph.appContext, snapshot.imagePath, snapshot.videoPath)
+                        AppGraph.database.selfDao().deleteMediaVideo(snapshot)
+                    }
+                }
+            },
+            onDeleteAll = {
+                pendingDelete = {
+                    scope.launch {
+                        snapshots.forEach {
+                            deleteAttachments(AppGraph.appContext, it.imagePath, it.videoPath)
+                            AppGraph.database.selfDao().deleteMediaVideo(it)
+                        }
+                    }
+                }
+                historyTitle = null
+            },
+            onDismiss = { historyTitle = null }
+        )
+    }
+
+    if (showAdd || editing != null || addSnapshotTitle != null) {
+        MediaAddDialog(
+            tab = tab,
+            platform = platform,
+            editing = editing,
+            presetTitle = addSnapshotTitle,
+            preset = addSnapshotTitle?.let { videoGroups[it]?.lastOrNull() },
+            onDismiss = { showAdd = false; editing = null; addSnapshotTitle = null }
+        ) { item ->
+            scope.launch {
+                when (item) {
+                    is MediaIdea -> AppGraph.database.selfDao().upsertMediaIdea(item)
+                    is MediaVideo -> {
+                        // 播放/点赞等是累计数据：同一条曲线里后一天不会比前一天小
+                        val siblings = videos.filter {
+                            it.title == item.title && it.platform == item.platform && it.id != item.id
+                        }
+                        val prev = siblings.filter { it.publishDate < item.publishDate }
+                            .maxByOrNull { it.publishDate }
+                        val next = siblings.filter { it.publishDate > item.publishDate }
+                            .minByOrNull { it.publishDate }
+                        fun clamp(value: Int, before: Int, after: Int?): Int {
+                            val lower = maxOf(value, before)
+                            return if (after != null) minOf(lower, after) else lower
+                        }
+                        AppGraph.database.selfDao().upsertMediaVideo(
+                            item.copy(
+                                views = clamp(item.views, prev?.views ?: 0, next?.views),
+                                likes = maxOf(item.likes, prev?.likes ?: 0),
+                                collects = maxOf(item.collects, prev?.collects ?: 0),
+                                comments = maxOf(item.comments, prev?.comments ?: 0)
+                            )
+                        )
+                    }
+                    is MediaIncome -> AppGraph.database.selfDao().upsertMediaIncome(item)
+                }
             }
-        }; showAdd = false; editing = null
+            showAdd = false
+            editing = null
+            addSnapshotTitle = null
+        }
     }
 
     PendingDeleteDialog(pendingDelete, { pendingDelete = null }, "删除后无法恢复，确定删除这条记录吗？")
+}
+
+/** 单个视频的数据历史：按日期列出每次记录，可补录、编辑或删除 */
+@Composable
+private fun VideoHistoryDialog(
+    title: String,
+    snapshots: List<MediaVideo>,
+    onAdd: () -> Unit,
+    onEdit: (MediaVideo) -> Unit,
+    onDelete: (MediaVideo) -> Unit,
+    onDeleteAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("📈 $title") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "同一个视频按日期记录多次数据，折线会显示播放量变化",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = styleTokens().body
+                )
+                Spacer(Modifier.padding(2.dp))
+                snapshots.forEach { snapshot ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                DateUtils.formatDate(snapshot.publishDate),
+                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                "▶️ ${snapshot.views} · 👍 ${snapshot.likes} · ⭐ ${snapshot.collects} · 💬 ${snapshot.comments}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = styleTokens().body
+                            )
+                        }
+                        TextButton(onClick = { onEdit(snapshot) }) { Text("编辑") }
+                        IconButton(onClick = { onDelete(snapshot) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "删除该日数据", tint = Color.Red)
+                        }
+                    }
+                }
+                Spacer(Modifier.padding(4.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onAdd) { Text("＋ 记录某天数据") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDeleteAll) {
+                        Text("删除整个视频", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } }
+    )
 }
 
 @Composable private fun MediaAddDialog(
     tab: String,
     platform: String,
     editing: Any?,
+    presetTitle: String? = null,
+    preset: MediaVideo? = null,
     onDismiss: () -> Unit,
     onSave: (Any) -> Unit
 ) {
@@ -278,14 +423,14 @@ fun MediaScreen(navController: NavHostController) {
     val video = editing as? MediaVideo
     val income = editing as? MediaIncome
 
-    var title by remember { mutableStateOf(idea?.title ?: video?.title ?: "") }
+    var title by remember { mutableStateOf(idea?.title ?: video?.title ?: presetTitle ?: "") }
     var genre by remember { mutableStateOf(idea?.genre ?: "") }
     var status by remember { mutableStateOf(idea?.status ?: "待用") }
     var note by remember { mutableStateOf(idea?.note ?: "") }
-    var views by remember { mutableStateOf(video?.views?.toString() ?: "") }
-    var likes by remember { mutableStateOf(video?.likes?.toString() ?: "") }
-    var collects by remember { mutableStateOf(video?.collects?.toString() ?: "") }
-    var comments by remember { mutableStateOf(video?.comments?.toString() ?: "") }
+    var views by remember { mutableStateOf(video?.views?.toString() ?: preset?.views?.toString() ?: "") }
+    var likes by remember { mutableStateOf(video?.likes?.toString() ?: preset?.likes?.toString() ?: "") }
+    var collects by remember { mutableStateOf(video?.collects?.toString() ?: preset?.collects?.toString() ?: "") }
+    var comments by remember { mutableStateOf(video?.comments?.toString() ?: preset?.comments?.toString() ?: "") }
     var amount by remember {
         mutableStateOf(if (income != null && income.amount != 0.0) income.amount.toString() else "")
     }
@@ -300,7 +445,15 @@ fun MediaScreen(navController: NavHostController) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${if (isEdit) "编辑" else "添加"} $label") },
+        title = {
+            Text(
+                when {
+                    tab == "video" && presetTitle != null && !isEdit -> "记录视频数据"
+                    tab == "video" && !isEdit -> "添加视频数据"
+                    else -> "${if (isEdit) "编辑" else "添加"} $label"
+                }
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (tab == "idea") {
@@ -315,6 +468,11 @@ fun MediaScreen(navController: NavHostController) {
                     OutlinedTextField(note, { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
                 } else if (tab == "video") {
                     OutlinedTextField(title, { title = it }, label = { Text("视频标题") }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "同一个视频名会自动合并；播放/点赞等是累计值，后一天不会小于前一天",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = styleTokens().body
+                    )
                     Row {
                         OutlinedTextField(views, { views = it }, label = { Text("播放") }, modifier = Modifier.weight(1f))
                         OutlinedTextField(likes, { likes = it }, label = { Text("点赞") }, modifier = Modifier.weight(1f))
@@ -324,7 +482,7 @@ fun MediaScreen(navController: NavHostController) {
                         OutlinedTextField(comments, { comments = it }, label = { Text("评论") }, modifier = Modifier.weight(1f))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("发布日期：${DateUtils.formatDate(publishDate)}", modifier = Modifier.weight(1f))
+                        Text("数据记录时间：${DateUtils.formatDate(publishDate)}", modifier = Modifier.weight(1f))
                         TextButton(onClick = { showVideoDatePicker = true }) { Text("更改") }
                     }
                 } else {
