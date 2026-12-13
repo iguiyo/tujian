@@ -1242,7 +1242,12 @@
     const fab = $("#pageFab");
     if (p.fab){ fab.style.display = "flex"; fab.textContent = p.fab; fab.onclick = () => p.onFab && p.onFab(); }
     else { fab.style.display = "none"; fab.onclick = null; }
-    $("#pageBack").addEventListener("click", () => p.onBack ? p.onBack() : go(p.back || "self"));
+    $("#pageBack").addEventListener("click", () => {
+      if (p.onBack) { p.onBack(); return; }
+      // back 指向的是二级页（mod-xxx 等）时必须重新 openPage，直接 go() 会白屏
+      if (p.back && !document.getElementById("view-" + p.back)) openPage(p.back);
+      else go(p.back || "self");
+    });
     if (p.action) $("#pageAction").addEventListener("click", () => p.onAction && p.onAction());
     if (p.bind) p.bind();
   }
@@ -2225,6 +2230,8 @@
     return {
       title:"🎬 " + esc(title), fab:"＋ 记录某天数据", back:"mod-media",
       html,
+      // 返回要重新打开自媒体页；直接 go("mod-media") 会跳到不存在的 view 导致白屏
+      onBack: () => openPage("mod-media"),
       onFab: () => {
         const base = latest || { play:0, like:0, fav:0, comment:0 };
         showForm("记录视频数据", [
