@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -48,7 +50,10 @@ import com.iguiyo.tujian.data.db.entity.ConsultIncome
 import com.iguiyo.tujian.data.db.entity.ConsultProject
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
+import com.iguiyo.tujian.ui.components.MediaAttachField
+import com.iguiyo.tujian.ui.components.MediaThumbRow
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.theme.ThemedCard
@@ -136,18 +141,31 @@ fun ConsultScreen(navController: NavHostController) {
                                 Text(c.name, fontWeight = FontWeight.Bold)
                                 if (c.industry.isNotBlank()) Text(c.industry, style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                                 if (c.note.isNotBlank()) Text(c.note, style = MaterialTheme.typography.bodySmall)
+                                MediaThumbRow(
+                                    imagePath = c.imagePath,
+                                    videoPath = c.videoPath,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    size = 56.dp
+                                )
                             }
                             IconButton(onClick = { editingClient = c }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
-                            IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteConsultClient(c) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
+                            IconButton(onClick = { pendingDelete = { scope.launch { deleteAttachments(AppGraph.appContext, c.imagePath, c.videoPath); AppGraph.database.selfDao().deleteConsultClient(c) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                     "project" -> items(projects) { p ->
                         ThemedCard(contentPadding = PaddingValues(0.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(p.clientName, style = MaterialTheme.typography.labelSmall, color = styleTokens().body) }
+                            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(p.clientName, style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                                MediaThumbRow(
+                                    imagePath = p.imagePath,
+                                    videoPath = p.videoPath,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    size = 56.dp
+                                )
+                            }
                             Text("¥${"%.0f".format(p.amount)}", fontWeight = FontWeight.Bold)
                             TextButton(onClick = { scope.launch { AppGraph.database.selfDao().upsertConsultProject(p.copy(status = if (p.status == "进行中") "已结束" else "进行中")) } }) { Text(p.status) }
                             IconButton(onClick = { editingProject = p }) { Icon(Icons.Filled.Edit, contentDescription = "编辑") }
-                            IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteConsultProject(p) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
+                            IconButton(onClick = { pendingDelete = { scope.launch { deleteAttachments(AppGraph.appContext, p.imagePath, p.videoPath); AppGraph.database.selfDao().deleteConsultProject(p) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red) }
                         } }
                     }
                     "income" -> {
@@ -214,11 +232,13 @@ fun ConsultScreen(navController: NavHostController) {
     var amount by remember { mutableStateOf("") }
     var clientName by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var imagePath by remember { mutableStateOf<String?>(null) }
+    var videoPath by remember { mutableStateOf<String?>(null) }
     var date by remember { mutableStateOf(DateUtils.startOfToday()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     AlertDialog(onDismissRequest = onDismiss, title = { Text(when(tab){"client"->"添加客户";"project"->"添加项目";"income"->"添加收入";else->"添加"}) },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             if (tab == "client") {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = industry, onValueChange = { industry = it }, label = { Text("行业") }, modifier = Modifier.fillMaxWidth())
@@ -236,12 +256,20 @@ fun ConsultScreen(navController: NavHostController) {
                     TextButton(onClick = { showDatePicker = true }) { Text("更改") }
                 }
             }
+            if (tab != "income") {
+                MediaAttachField(
+                    imagePath = imagePath,
+                    videoPath = videoPath,
+                    onImageChange = { imagePath = it },
+                    onVideoChange = { videoPath = it }
+                )
+            }
         } },
         confirmButton = { TextButton(onClick = {
             when (tab) {
-                "client" -> onSave(ConsultClient(name = name.ifBlank { "未命名" }, industry = industry, note = note))
+                "client" -> onSave(ConsultClient(name = name.ifBlank { "未命名" }, industry = industry, note = note, imagePath = imagePath, videoPath = videoPath))
                 "project" -> {
-                    onSave(ConsultProject(clientName = clientName, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0))
+                    onSave(ConsultProject(clientName = clientName, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0, imagePath = imagePath, videoPath = videoPath))
                 }
                 "income" -> onSave(ConsultIncome(date = date, client = clientName, project = projectName, amount = amount.toDoubleOrNull() ?: 0.0))
             }
@@ -254,13 +282,21 @@ fun ConsultScreen(navController: NavHostController) {
     var name by remember { mutableStateOf(client.name) }
     var industry by remember { mutableStateOf(client.industry) }
     var note by remember { mutableStateOf(client.note) }
+    var imagePath by remember { mutableStateOf(client.imagePath) }
+    var videoPath by remember { mutableStateOf(client.videoPath) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑客户") },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = industry, onValueChange = { industry = it }, label = { Text("行业") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
+            MediaAttachField(
+                imagePath = imagePath,
+                videoPath = videoPath,
+                onImageChange = { imagePath = it },
+                onVideoChange = { videoPath = it }
+            )
         } },
-        confirmButton = { TextButton(onClick = { onSave(client.copy(name = name, industry = industry, note = note)) }) { Text("保存") } },
+        confirmButton = { TextButton(onClick = { onSave(client.copy(name = name, industry = industry, note = note, imagePath = imagePath, videoPath = videoPath)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
@@ -268,13 +304,21 @@ fun ConsultScreen(navController: NavHostController) {
     var pname by remember { mutableStateOf(project.name) }
     var amount by remember { mutableStateOf(project.amount.toString()) }
     var status by remember { mutableStateOf(project.status) }
+    var imagePath by remember { mutableStateOf(project.imagePath) }
+    var videoPath by remember { mutableStateOf(project.videoPath) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑项目") },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(value = pname, onValueChange = { pname = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
             Row { listOf("进行中", "已结束", "暂停").forEach { s -> FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s) }); Spacer(Modifier.size(6.dp)) } }
+            MediaAttachField(
+                imagePath = imagePath,
+                videoPath = videoPath,
+                onImageChange = { imagePath = it },
+                onVideoChange = { videoPath = it }
+            )
         } },
-        confirmButton = { TextButton(onClick = { onSave(project.copy(name = pname, amount = amount.toDoubleOrNull() ?: 0.0, status = status)) }) { Text("保存") } },
+        confirmButton = { TextButton(onClick = { onSave(project.copy(name = pname, amount = amount.toDoubleOrNull() ?: 0.0, status = status, imagePath = imagePath, videoPath = videoPath)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 

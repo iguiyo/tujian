@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -44,7 +46,10 @@ import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.FitnessLog
 import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MediaAttachField
+import com.iguiyo.tujian.ui.components.MediaThumbRow
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.components.themedTint
 import com.iguiyo.tujian.ui.theme.ThemedCard
@@ -179,8 +184,13 @@ fun FitnessScreen(navController: NavHostController) {
                             if (log.distanceKm > 0) parts += "${"%.2f".format(log.distanceKm)}km"
                             if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             if (log.note.isNotBlank()) Text(log.note, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
+                            MediaThumbRow(
+                                imagePath = log.imagePath,
+                                videoPath = log.videoPath,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
                         }
-                        IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteFitness(log) } }) {
+                        IconButton(onClick = { scope.launch { deleteAttachments(AppGraph.appContext, log.imagePath, log.videoPath); AppGraph.database.selfDao().deleteFitness(log) } }) {
                             Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red)
                         }
                     }
@@ -206,9 +216,11 @@ private fun FitnessAddDialog(year: Int, month: Int, day: Int, onDismiss: () -> U
     var duration by remember { mutableStateOf("") }
     var distance by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var imagePath by remember { mutableStateOf<String?>(null) }
+    var videoPath by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(onDismissRequest = onDismiss, title = { Text("添加锻炼") },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 var tExp by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f)) {
@@ -231,6 +243,12 @@ private fun FitnessAddDialog(year: Int, month: Int, day: Int, onDismiss: () -> U
             OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("时长（分钟）") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = distance, onValueChange = { distance = it }, label = { Text("距离（km）") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
+            MediaAttachField(
+                imagePath = imagePath,
+                videoPath = videoPath,
+                onImageChange = { imagePath = it },
+                onVideoChange = { videoPath = it }
+            )
         } },
         confirmButton = { TextButton(onClick = {
             onSave(FitnessLog(
@@ -239,7 +257,9 @@ private fun FitnessAddDialog(year: Int, month: Int, day: Int, onDismiss: () -> U
                 sets = sets.toIntOrNull() ?: 0, reps = reps,
                 durationMin = duration.toIntOrNull() ?: 0,
                 distanceKm = distance.toDoubleOrNull() ?: 0.0,
-                note = note
+                note = note,
+                imagePath = imagePath,
+                videoPath = videoPath
             ))
         }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }

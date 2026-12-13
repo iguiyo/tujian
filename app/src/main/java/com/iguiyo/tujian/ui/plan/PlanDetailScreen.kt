@@ -70,6 +70,8 @@ import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.LocalImage
 import com.iguiyo.tujian.ui.components.MiniLineChart
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.components.VideoAudioHint
+import com.iguiyo.tujian.ui.components.bindVideo
 import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.ui.components.toast
@@ -103,6 +105,7 @@ fun PlanDetailScreen(
     var stats by remember { mutableStateOf(PlanStats()) }
     var showCheckIn by remember { mutableStateOf(false) }
     var checkInDate by remember { mutableLongStateOf(DateUtils.startOfToday()) }
+    var editingCheckIn by remember { mutableStateOf<PlanCheckIn?>(null) }
     var deleteTarget by remember { mutableStateOf<PlanCheckIn?>(null) }
     var monthCursor by remember { mutableLongStateOf(DateUtils.startOfToday()) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -320,10 +323,7 @@ fun PlanDetailScreen(
                     val tokens = styleTokens()
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            checkInDate = DateUtils.startOfDay(check.checkDate)
-                            showCheckIn = true
-                        },
+                        onClick = { editingCheckIn = check },
                         contentPadding = PaddingValues(0.dp)
                     ) {
                         Column(Modifier.padding(12.dp)) {
@@ -405,12 +405,16 @@ fun PlanDetailScreen(
         }
     }
 
-    if (showCheckIn) {
+    if (showCheckIn || editingCheckIn != null) {
         CheckInDialog(
             plan = currentPlan,
             initialDate = checkInDate,
-            onDismiss = { showCheckIn = false },
-            onChanged = { }
+            onDismiss = {
+                showCheckIn = false
+                editingCheckIn = null
+            },
+            onChanged = { },
+            existingCheckIn = editingCheckIn
         )
     }
 
@@ -460,6 +464,7 @@ fun PlanDetailScreen(
 
     // ===== 全屏视频播放器 =====
     videoPreview?.let { videoFile ->
+        VideoAudioHint(videoFile.absolutePath, videoFile)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -472,13 +477,7 @@ fun PlanDetailScreen(
                         controller.setAnchorView(vv)
                         controller.setMediaPlayer(vv)
                         vv.setMediaController(controller)
-                        runCatching {
-                            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", videoFile)
-                            vv.setVideoURI(uri)
-                        }
-                        vv.setOnPreparedListener {
-                            vv.start()
-                        }
+                        vv.bindVideo(ctx, videoFile)
                     }
                 },
                 modifier = Modifier.fillMaxSize()

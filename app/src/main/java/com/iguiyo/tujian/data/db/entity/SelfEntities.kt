@@ -21,6 +21,9 @@ data class FitnessLog(
     val durationMin: Int = 0,    // 时长分钟
     val distanceKm: Double = 0.0,
     val note: String = "",
+    /** 附件：私有目录相对路径 */
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -35,6 +38,8 @@ data class DietLog(
     val foodName: String = "",
     val amount: String = "",     // 如 "1碗"
     val note: String = "",
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -53,6 +58,8 @@ data class DevProject(
     val name: String,
     val status: String = "进行中",  // 进行中/暂停/已完成
     val desc: String = "",
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -80,6 +87,8 @@ data class DevProgress(
     val projectId: Long,
     val date: Long,
     val content: String,
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -93,6 +102,8 @@ data class MediaIdea(
     val genre: String = "",       // 类型：生活/知识/游戏
     val status: String = "待用",   // 待用/已用/放弃
     val note: String = "",
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -106,6 +117,8 @@ data class MediaVideo(
     val likes: Int = 0,
     val collects: Int = 0,
     val comments: Int = 0,
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -127,6 +140,8 @@ data class ConsultClient(
     val name: String,
     val industry: String = "",
     val note: String = "",
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -140,6 +155,8 @@ data class ConsultProject(
     val name: String,
     val amount: Double = 0.0,
     val status: String = "进行中",
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -174,5 +191,7 @@ data class GameRecord(
     val date: Long,
     val durationMin: Int = 0,
     val note: String = "",
+    val imagePath: String? = null,
+    val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )

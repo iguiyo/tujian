@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +63,7 @@ import com.iguiyo.tujian.ui.navigateToTab
 import com.iguiyo.tujian.ui.components.ConfirmDialog
 import com.iguiyo.tujian.ui.components.EmptyState
 import com.iguiyo.tujian.ui.components.LocalImage
+import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.ui.theme.styleTopBarColors
 import com.iguiyo.tujian.util.FileUtils
@@ -229,6 +232,7 @@ fun GalleryScreen(navController: NavHostController) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryEditorDialog(
     existing: Category?,
@@ -245,10 +249,13 @@ private fun CategoryEditorDialog(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val path = withContext(Dispatchers.IO) {
-                    ImageUtils.importImage(context, uri, FileUtils.DIR_COVERS, "3:4", 1200, 85)
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        ImageUtils.importImageOrThrow(context, uri, FileUtils.DIR_COVERS, "3:4", 1200, 85)
+                    }
                 }
-                if (path != null) cover = path
+                result.onSuccess { cover = it }
+                    .onFailure { context.toast("封面导入失败：${it.message}") }
             }
         }
     }
@@ -266,12 +273,16 @@ private fun CategoryEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LocalImage(
-                        relativePath = cover,
-                        modifier = Modifier.size(72.dp)
-                    )
-                    Spacer(Modifier.size(12.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (cover != null) {
+                        LocalImage(
+                            relativePath = cover,
+                            modifier = Modifier.size(72.dp)
+                        )
+                    }
                     TextButton(onClick = {
                         pickCover.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)

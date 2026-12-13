@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,16 @@ fun ModelDownloadScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val states by ModelDownloadManager.states.collectAsStateWithLifecycle()
+
+    // 完成后短暂展示「已完成」再自动移除，避免主模型和 mmproj 都下完了顶部还一直挂着任务卡
+    LaunchedEffect(states) {
+        val done = states.values
+            .filter { it.status == DownloadStatus.COMPLETED && it.error.isNullOrBlank() }
+            .map { it.workName }
+        if (done.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(2500)
+        done.forEach { ModelDownloadManager.remove(it) }
+    }
     val settings by AppGraph.settingsRepository.settings.collectAsStateWithLifecycle(
         initialValue = com.iguiyo.tujian.data.db.entity.AppSettings()
     )
@@ -449,14 +460,14 @@ private val RECOMMENDED_MODELS = listOf(
     ModelPick("Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q5_k_m.gguf", "Qwen2.5 1.5B Q5", "1.5B", "Q5_K_M"),
     ModelPick("Qwen/Qwen2.5-3B-Instruct-GGUF", "qwen2.5-3b-instruct-q4_k_m.gguf", "Qwen2.5 3B (稍大)", "3B", "Q4_K_M"),
     ModelPick("Qwen/Qwen2.5-3B-Instruct-GGUF", "qwen2.5-3b-instruct-q5_k_m.gguf", "Qwen2.5 3B Q5", "3B", "Q5_K_M"),
-    // Llama 3.2 系列（英文强）
-    ModelPick("bartowski/Llama-3.2-1B-Instruct-GGUF", "llama-3.2-1b-instruct-Q4_K_M.gguf", "Llama 3.2 1B Q4", "1B", "Q4_K_M"),
-    ModelPick("bartowski/Llama-3.2-3B-Instruct-GGUF", "llama-3.2-3b-instruct-Q4_K_M.gguf", "Llama 3.2 3B Q4", "3B", "Q4_K_M"),
-    // Phi 系列（微软，小而精）
-    ModelPick("microsoft/phi-2-GGUF", "phi-2-Q4_K_M.gguf", "Phi-2 Q4 (小而精)", "2.7B", "Q4_K_M"),
-    ModelPick("microsoft/Phi-3-mini-4k-instruct-GGUF", "phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini Q4", "3.8B", "Q4_K_M"),
-    // Mistral 系列
-    ModelPick("Mistralai/Mistral-7B-Instruct-v0.3-GGUF", "mistral-7b-instruct-v0.3.Q4_K_M.gguf", "Mistral 7B Q4 (大)", "7B", "Q4_K_M"),
+    // Llama 3.2 系列（英文强；魔搭无同名仓库，自动切到 HF_MIRROR）
+    ModelPick("bartowski/Llama-3.2-1B-Instruct-GGUF", "llama-3.2-1b-instruct-Q4_K_M.gguf", "Llama 3.2 1B Q4", "1B", "Q4_K_M", preferredSource = ModelSource.HF_MIRROR),
+    ModelPick("bartowski/Llama-3.2-3B-Instruct-GGUF", "llama-3.2-3b-instruct-Q4_K_M.gguf", "Llama 3.2 3B Q4", "3B", "Q4_K_M", preferredSource = ModelSource.HF_MIRROR),
+    // Phi 系列（微软，小而精；魔搭无同名仓库）
+    ModelPick("microsoft/phi-2-GGUF", "phi-2-Q4_K_M.gguf", "Phi-2 Q4 (小而精)", "2.7B", "Q4_K_M", preferredSource = ModelSource.HF_MIRROR),
+    ModelPick("microsoft/Phi-3-mini-4k-instruct-GGUF", "phi-3-mini-4k-instruct-Q4_K_M.gguf", "Phi-3 Mini Q4", "3.8B", "Q4_K_M", preferredSource = ModelSource.HF_MIRROR),
+    // Mistral 系列（魔搭无同名仓库）
+    ModelPick("Mistralai/Mistral-7B-Instruct-v0.3-GGUF", "mistral-7b-instruct-v0.3.Q4_K_M.gguf", "Mistral 7B Q4 (大)", "7B", "Q4_K_M", preferredSource = ModelSource.HF_MIRROR),
     // Qwen3 混合推理系列（可在对话栏切换思考 / 直接回答）
     ModelPick("Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q4_K_M.gguf", "Qwen3 0.6B (轻量思考)", "0.6B", "Q4_K_M"),
     ModelPick("Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q4_K_M.gguf", "Qwen3 1.7B (思考推荐)", "1.7B", "Q4_K_M"),
@@ -474,13 +485,14 @@ private val RECOMMENDED_MODELS = listOf(
 // 注：文件名随上游仓库可能微调，若提示 404 请用上方「从仓库获取文件列表」核对，
 //     或切换下载源；mmproj 拉取失败不影响主模型使用。
 private val RECOMMENDED_VISION_MODELS = listOf(
-    // Qwen2-VL（llama.cpp 官方转换，文件名稳定）
-    ModelPick("ggml-org/Qwen2-VL-2B-Instruct-GGUF", "Qwen2-VL-2B-Instruct-Q4_K_M.gguf", "Qwen2-VL 2B (视觉·轻量)", "2B", "Q4_K_M", "mmproj-Qwen2-VL-2B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
-    ModelPick("ggml-org/Qwen2-VL-7B-Instruct-GGUF", "Qwen2-VL-7B-Instruct-Q4_K_M.gguf", "Qwen2-VL 7B (视觉·高质量)", "7B", "Q4_K_M", "mmproj-Qwen2-VL-7B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
-    // Qwen2.5-VL（更强图文理解）
+    // Qwen2-VL 2B：魔搭有完整仓库（主模型 Q5_K_M + mmproj），国内网络最稳
+    ModelPick("radxa/Qwen2-VL-2B-Instruct-NOE", "Qwen2-VL-2B-Instruct-Q5_K_M.gguf", "Qwen2-VL 2B (视觉·轻量)", "2B", "Q5_K_M", "mmproj-Qwen2-VL-2b-Instruct-F16.gguf", ModelSource.MODEL_SCOPE),
+    // Qwen2.5-VL 7B：魔搭 unsloth 完整同步，含 mmproj-F16.gguf
+    ModelPick("unsloth/Qwen2.5-VL-7B-Instruct-GGUF", "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 7B (视觉·高质量)", "7B", "Q4_K_M", "mmproj-F16.gguf", ModelSource.MODEL_SCOPE),
+    // MiniCPM-V 2.6：轻量视觉、中文友好，魔搭有完整仓库
+    ModelPick("openbmb/MiniCPM-V-2_6-gguf", "ggml-model-Q4_K_M.gguf", "MiniCPM-V 2.6 (视觉·中文)", "8B", "Q4_K_M", "mmproj-model-f16.gguf", ModelSource.MODEL_SCOPE),
+    // Qwen2.5-VL 3B：魔搭仓库缺 mmproj，只能在 HuggingFace 系列源上下载
     ModelPick("bartowski/Qwen2.5-VL-3B-Instruct-GGUF", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 3B (视觉推荐)", "3B", "Q4_K_M", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
-    // MiniCPM-V（轻量视觉，中文友好；官方 GGUF 采用 ggml-model-* 命名）
-    ModelPick("openbmb/MiniCPM-V-2_6-gguf", "ggml-model-Q4_K_M.gguf", "MiniCPM-V 2.6 (视觉·中文)", "8B", "Q4_K_M", "mmproj-model-f16.gguf", ModelSource.HF_MIRROR),
 )
 
 @Composable

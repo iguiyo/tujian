@@ -42,8 +42,10 @@ class TujianApp : Application(), ComponentCallbacks2 {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            // 应用退到后台/被系统回收时释放本地模型运行内存（不删除模型文件）
+        // 注意：不能用 TRIM_MEMORY_UI_HIDDEN（20）。打开系统相册/文件选择器也会触发它，
+        // 那样每次选图都会把本地模型卸载掉，回到对话页又要重新加载一遍。
+        // 只有真正内存吃紧（后台进程 MODERATE 及以上）时才释放模型运行内存。
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
             AppGraph.runtimeModelManager.releaseForBackground()
         }
     }

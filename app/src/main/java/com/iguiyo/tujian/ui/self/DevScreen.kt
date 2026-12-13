@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -52,12 +54,16 @@ import com.iguiyo.tujian.data.db.entity.DevProject
 import com.iguiyo.tujian.data.db.entity.DevTask
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
+import com.iguiyo.tujian.ui.components.MediaAttachField
+import com.iguiyo.tujian.ui.components.MediaThumbRow
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.util.DateUtils
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,8 +172,20 @@ fun DevScreen(navController: NavHostController) {
                                     if (p.desc.isNotBlank()) Text(p.desc, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
                                     Text(p.status, style = MaterialTheme.typography.labelSmall,
                                         color = when (p.status) { "已完成" -> Color(0xFF2E7D32); "暂停" -> Color.Gray; else -> Color(0xFF1565C0) })
+                                    MediaThumbRow(
+                                        imagePath = p.imagePath,
+                                        videoPath = p.videoPath,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
                                 }
-                                IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevProject(p); if (selectedProject?.id == p.id) selectedProject = null } } }) {
+                                IconButton(onClick = { pendingDelete = { scope.launch {
+                                    // 级联删除进展前先把整体附件文件清理掉
+                                    val children = AppGraph.database.selfDao().devProgressOf(p.id).first()
+                                    deleteAttachments(AppGraph.appContext, p.imagePath, p.videoPath)
+                                    children.forEach { deleteAttachments(AppGraph.appContext, it.imagePath, it.videoPath) }
+                                    AppGraph.database.selfDao().deleteDevProject(p)
+                                    if (selectedProject?.id == p.id) selectedProject = null
+                                } } }) {
                                     Icon(Icons.Filled.Delete, contentDescription = "删除", tint = Color.Red)
                                 }
                             }
@@ -269,11 +287,17 @@ fun DevScreen(navController: NavHostController) {
                     Column(Modifier.weight(1f)) {
                         Text(DateUtils.formatDate(p.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                         Text(p.content, style = MaterialTheme.typography.bodySmall, color = styleTokens().title)
+                        MediaThumbRow(
+                            imagePath = p.imagePath,
+                            videoPath = p.videoPath,
+                            modifier = Modifier.padding(top = 6.dp),
+                            size = 56.dp
+                        )
                     }
                     IconButton(onClick = { editingProgress = p }) {
                         Icon(Icons.Filled.Edit, contentDescription = "编辑", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteDevProgress(p) } } }) {
+                    IconButton(onClick = { pendingDelete = { scope.launch { deleteAttachments(AppGraph.appContext, p.imagePath, p.videoPath); AppGraph.database.selfDao().deleteDevProgress(p) } } }) {
                         Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -288,7 +312,7 @@ fun DevScreen(navController: NavHostController) {
     if (showAddTask) DevTaskAddDialog({ showAddTask = false }) { scope.launch { AppGraph.database.selfDao().upsertDevTask(DevTask(projectId = project.id, content = it.content, priority = it.priority)) }; showAddTask = false }
     if (showAddProgress) DevProgressAddDialog(projectId = project.id, initial = null, onDismiss = { showAddProgress = false }) { scope.launch { AppGraph.database.selfDao().upsertDevProgress(it) }; showAddProgress = false }
     editingProgress?.let { p -> DevProgressAddDialog(projectId = project.id, initial = p, onDismiss = { editingProgress = null }) { scope.launch { AppGraph.database.selfDao().upsertDevProgress(it) }; editingProgress = null } }
-    if (showEditProject) DevProjectAddDialog(onDismiss = { showEditProject = false }, onSave = { scope.launch { AppGraph.database.selfDao().upsertDevProject(current.copy(name = it.name, desc = it.desc, status = it.status)); showEditProject = false } }, initial = current)
+    if (showEditProject) DevProjectAddDialog(onDismiss = { showEditProject = false }, onSave = { scope.launch { AppGraph.database.selfDao().upsertDevProject(current.copy(name = it.name, desc = it.desc, status = it.status, imagePath = it.imagePath, videoPath = it.videoPath)); showEditProject = false } }, initial = current)
 
     PendingDeleteDialog(pendingDelete, { pendingDelete = null }, "删除后无法恢复，确定删除吗？")
 }
@@ -297,9 +321,11 @@ fun DevScreen(navController: NavHostController) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var desc by remember { mutableStateOf(initial?.desc ?: "") }
     var status by remember { mutableStateOf(initial?.status ?: "进行中") }
+    var imagePath by remember { mutableStateOf(initial?.imagePath) }
+    var videoPath by remember { mutableStateOf(initial?.videoPath) }
     var expanded by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initial == null) "添加项目" else "编辑项目") },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("描述") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
             Row { TextButton(onClick = { expanded = true }) { Text("状态: $status") }
@@ -307,8 +333,14 @@ fun DevScreen(navController: NavHostController) {
                     listOf("进行中","暂停","已完成").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { status = it; expanded = false }) }
                 }
             }
+            MediaAttachField(
+                imagePath = imagePath,
+                videoPath = videoPath,
+                onImageChange = { imagePath = it },
+                onVideoChange = { videoPath = it }
+            )
         } },
-        confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onSave(DevProject(name = name, desc = desc, status = status)) }) { Text("保存") } },
+        confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onSave(DevProject(name = name, desc = desc, status = status, imagePath = imagePath, videoPath = videoPath)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
@@ -332,20 +364,28 @@ fun DevScreen(navController: NavHostController) {
 @Composable private fun DevProgressAddDialog(projectId: Long, initial: DevProgress?, onDismiss: () -> Unit, onSave: (DevProgress) -> Unit) {
     var content by remember { mutableStateOf(initial?.content ?: "") }
     var date by remember { mutableStateOf(DateUtils.startOfDay(initial?.date ?: DateUtils.startOfToday())) }
+    var imagePath by remember { mutableStateOf(initial?.imagePath) }
+    var videoPath by remember { mutableStateOf(initial?.videoPath) }
     var showDatePicker by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "添加进展备注" else "编辑进展备注") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("备注内容") }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 8)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { showDatePicker = true }) { Text("更改") }
                 }
+                MediaAttachField(
+                    imagePath = imagePath,
+                    videoPath = videoPath,
+                    onImageChange = { imagePath = it },
+                    onVideoChange = { videoPath = it }
+                )
             }
         },
-        confirmButton = { TextButton(onClick = { if (content.isNotBlank()) onSave(DevProgress(id = initial?.id ?: 0, projectId = projectId, date = date, content = content)) }) { Text("保存") } },
+        confirmButton = { TextButton(onClick = { if (content.isNotBlank()) onSave(DevProgress(id = initial?.id ?: 0, projectId = projectId, date = date, content = content, imagePath = imagePath, videoPath = videoPath)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
     if (showDatePicker) DatePickerDialogCompat(initialMillis = date, onSelect = { date = DateUtils.startOfDay(it); showDatePicker = false }, onDismiss = { showDatePicker = false })

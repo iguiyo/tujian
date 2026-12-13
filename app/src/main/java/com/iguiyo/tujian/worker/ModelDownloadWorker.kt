@@ -61,6 +61,27 @@ class ModelDownloadWorker(
             android.util.Log.i("ModelDownloadWorker", "  mkdirs result=${dir.exists()}")
         }
 
+        // 空间或权限不足时提前失败，避免下到一半才报错
+        val free = FileUtils.availableBytes(applicationContext)
+        if (!FileUtils.isWritable(dir)) {
+            ModelDownloadManager.update(workName) {
+                it.copy(
+                    status = DownloadStatus.FAILED,
+                    error = "模型目录不可写：${dir.absolutePath}（剩余 ${FileUtils.formatSize(free)}）"
+                )
+            }
+            return Result.failure()
+        }
+        if (free in 1 until 100L * 1024 * 1024) {
+            ModelDownloadManager.update(workName) {
+                it.copy(
+                    status = DownloadStatus.FAILED,
+                    error = "存储空间不足：仅剩 ${FileUtils.formatSize(free)}，请清理后重试"
+                )
+            }
+            return Result.failure()
+        }
+
         if (target.exists() && target.length() > 0) {
             val modelId = saveModel(target, displayName, url, expectedSha, quantization, paramSize)
             ensureMmproj(modelId, mmprojUrl, mmprojFile, workName, displayName, canShowNotification = false)
@@ -108,10 +129,31 @@ class ModelDownloadWorker(
             ModelDownloadManager.update(workName) { it.copy(status = DownloadStatus.PAUSED) }
             throw e
         } catch (e: Exception) {
+            val reason = describe(e, url)
+            android.util.Log.e("ModelDownloadWorker", "下载失败: $reason", e)
             ModelDownloadManager.update(workName) {
-                it.copy(status = DownloadStatus.FAILED, error = e.message ?: "下载失败")
+                it.copy(status = DownloadStatus.FAILED, error = reason)
             }
             Result.failure()
+        }
+    }
+
+    /** 把常见异常翻译成用户能直接照做的提示，避免只看到「下载失败」四个字 */
+    private fun describe(e: Exception, url: String): String {
+        val host = runCatching { java.net.URL(url).host }.getOrNull() ?: url
+        val raw = e.message.orEmpty()
+        return when {
+            e is java.net.UnknownHostException ->
+                "无法解析域名 $host：当前网络可能被限制或 DNS 异常，请切换网络或改用「魔搭 / HF Mirror」源"
+            e is java.net.SocketTimeoutException ->
+                "连接 $host 超时：该源在当前网络不可达，请切换下载源后重试"
+            e is javax.net.ssl.SSLException ->
+                "与 $host 建立安全连接失败（$raw）：可能是证书劫持或代理问题，请换源重试"
+            raw.contains("EACCES", true) || raw.contains("Permission denied", true) ->
+                "写入模型目录失败：存储不可写或被系统限制（$raw）"
+            raw.contains("ENOSPC", true) || raw.contains("No space left", true) ->
+                "存储空间不足，无法保存模型文件"
+            else -> "下载失败：${e.javaClass.simpleName}${if (raw.isBlank()) "" else " · $raw"}"
         }
     }
 

@@ -140,15 +140,23 @@ fun RecordEditScreen(
         val fieldId = pendingImageFieldId ?: return@rememberLauncherForActivityResult
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            val paths = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    ImageUtils.importImage(
-                        context, uri, FileUtils.DIR_IMAGES,
-                        settings.defaultCropRatio, maxDim = 1600, quality = 88
-                    )
+            val results = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    runCatching {
+                        ImageUtils.importImageOrThrow(
+                            context, uri, FileUtils.DIR_IMAGES,
+                            settings.defaultCropRatio, maxDim = 1600, quality = 88
+                        )
+                    }
                 }
             }
-            updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + paths) }
+            val paths = results.mapNotNull { it.getOrNull() }
+            if (paths.isNotEmpty()) updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + paths) }
+            val failed = results.count { it.isFailure }
+            if (failed > 0) {
+                val reason = results.firstNotNullOfOrNull { it.exceptionOrNull()?.message }
+                context.toast("$failed 张图片导入失败：$reason")
+            }
         }
     }
 
@@ -159,13 +167,16 @@ fun RecordEditScreen(
         val fieldId = pendingImageFieldId
         if (success && uri != null && fieldId != null) {
             scope.launch {
-                val path = withContext(Dispatchers.IO) {
-                    ImageUtils.importImage(
-                        context, uri, FileUtils.DIR_IMAGES,
-                        settings.defaultCropRatio, maxDim = 1600, quality = 88
-                    )
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        ImageUtils.importImageOrThrow(
+                            context, uri, FileUtils.DIR_IMAGES,
+                            settings.defaultCropRatio, maxDim = 1600, quality = 88
+                        )
+                    }
                 }
-                if (path != null) updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + path) }
+                result.onSuccess { path -> updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + path) } }
+                    .onFailure { context.toast("照片导入失败：${it.message}") }
             }
         }
     }
@@ -203,10 +214,11 @@ fun RecordEditScreen(
         val fieldId = recordingFieldId ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val path = withContext(Dispatchers.IO) {
-                FileUtils.copyUri(context, uri, FileUtils.DIR_AUDIO, "m4a")
+            val result = withContext(Dispatchers.IO) {
+                runCatching { FileUtils.copyUriOrThrow(context, uri, FileUtils.DIR_AUDIO, "m4a") }
             }
-            if (path != null) updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + path) }
+            result.onSuccess { path -> updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + path) } }
+                .onFailure { context.toast("录音导入失败：${it.message}") }
         }
     }
 
@@ -216,13 +228,15 @@ fun RecordEditScreen(
         val fieldId = recordingFieldId ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val path = withContext(Dispatchers.IO) {
-                FileUtils.copyUri(context, uri, FileUtils.DIR_VIDEO, "mp4")
+            val result = withContext(Dispatchers.IO) {
+                runCatching { FileUtils.copyUriOrThrow(context, uri, FileUtils.DIR_VIDEO, "mp4") }
             }
-            if (path != null) {
+            result.onSuccess { path ->
                 // 抽视频首帧做封面（存同路径 xxx.jpg）
                 scope.launch(Dispatchers.IO) { VideoThumbExtractor.extract(context, path) }
                 updateValue(fieldId) { it.copy(mediaPaths = it.mediaPaths + path) }
+            }.onFailure { e ->
+                context.toast("视频导入失败：${e.message}")
             }
         }
     }

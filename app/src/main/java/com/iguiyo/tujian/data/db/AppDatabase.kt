@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
         GameItem::class,
         GameRecord::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -292,6 +292,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // self 各模块记录支持图片/视频附件（私有目录相对路径）
+                listOf(
+                    "self_fitness_log",
+                    "self_diet_log",
+                    "self_dev_project",
+                    "self_dev_progress",
+                    "self_media_idea",
+                    "self_media_video",
+                    "self_consult_client",
+                    "self_consult_project",
+                    "self_game_record"
+                ).forEach { table ->
+                    db.execSQL("ALTER TABLE $table ADD COLUMN imagePath TEXT")
+                    db.execSQL("ALTER TABLE $table ADD COLUMN videoPath TEXT")
+                }
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -302,7 +322,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
                         MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10, MIGRATION_10_11
                     )
                     .addCallback(seedCallback)
                     .fallbackToDestructiveMigration()

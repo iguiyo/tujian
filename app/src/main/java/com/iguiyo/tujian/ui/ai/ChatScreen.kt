@@ -1,5 +1,6 @@
 package com.iguiyo.tujian.ui.ai
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,17 +61,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
@@ -84,6 +89,7 @@ import com.iguiyo.tujian.data.model.MessageRole
 import com.iguiyo.tujian.ui.components.ModeBadgeLocal
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.GenStats
+import com.iguiyo.tujian.util.ImageUtils
 import com.iguiyo.tujian.util.RuntimeStats
 import com.iguiyo.tujian.util.SystemStats
 import com.iguiyo.tujian.util.ThinkSplitter
@@ -100,8 +106,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 /** 消息里的图片标记（持久化格式） */
 private val IMG_PATTERN = Regex("""\[IMG:(data:image/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+)\]""")
 
-/** 单个附件的读取上限：图片通常已压缩到 1MB 内，这里只兜底防止异常大文件 */
-private const val MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
 /** 思考过程标记 */
 private val THINK_PATTERN = Regex("""\[THINK:([\s\S]*?)\]""")
 /** 生成统计标记 */
@@ -144,6 +148,8 @@ fun ChatScreen(
 
     // 本地暂存附件：base64 data URL 列表
     val pendingAttachments = remember { mutableStateListOf<String>() }
+    // 全屏图片预览
+    var previewImage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(sessionId) { session = AppGraph.aiRepository.session(sessionId) }
 
@@ -198,28 +204,11 @@ fun ChatScreen(
                 context.toast("暂只支持图片附件")
                 return@launch
             }
-            // 读文件 + 压缩都放到 IO 线程，并用流式读取限制大小，避免主线程阻塞或 OOM
-            val dataUrl = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(64 * 1024)
-                        var total = 0
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            total += n
-                            if (total > MAX_ATTACHMENT_BYTES) break
-                            out.write(buf, 0, n)
-                        }
-                        out.toByteArray()
-                    } ?: return@runCatching null
-                    val finalBytes = compressIfNeeded(bytes)
-                    "data:$mime;base64," + Base64.encodeToString(finalBytes, Base64.NO_WRAP)
-                }.getOrNull()
-            }
+            // 采样解码 + 压缩全部放到 IO 线程：之前是「整文件读入再判断 1MB」，
+            // 手机相册里 8MB 以上的原图会被截断成坏文件，缩略图自然一片空白。
+            val dataUrl = withContext(Dispatchers.IO) { buildImageDataUrl(context, uri) }
             if (dataUrl != null) pendingAttachments += dataUrl
-            else context.toast("文件读取失败")
+            else context.toast("图片读取失败，请换一张试试")
         }
     }
 
@@ -454,19 +443,15 @@ fun ChatScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            pendingAttachments.forEachIndexed { idx, dataUrl ->
+                            pendingAttachments.forEach { dataUrl ->
                                 Box {
-                                    val bmp = remember(dataUrl) { decodeDataUrl(dataUrl) }
-                                    if (bmp != null) {
-                                        Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(56.dp).aspectRatio(1f),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
+                                    DataUrlImage(
+                                        dataUrl = dataUrl,
+                                        modifier = Modifier.size(56.dp),
+                                        onClick = { previewImage = dataUrl }
+                                    )
                                     IconButton(
-                                        onClick = { pendingAttachments.removeAt(idx) },
+                                        onClick = { pendingAttachments.remove(dataUrl) },
                                         modifier = Modifier.size(20.dp).align(Alignment.TopEnd)
                                     ) {
                                         Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
@@ -577,7 +562,12 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(messages, key = { it.id }) { message ->
-                    MessageBubble(message.role, message.content, streaming = false)
+                    MessageBubble(
+                        role = message.role,
+                        content = message.content,
+                        streaming = false,
+                        onImageClick = { previewImage = it }
+                    )
                 }
                 if (thinking) {
                     item(key = "thinking") {
@@ -585,33 +575,158 @@ fun ChatScreen(
                     }
                 } else if (streamText.isNotEmpty()) {
                     item(key = "streaming") {
-                        MessageBubble(MessageRole.ASSISTANT, streamText, streaming = true)
+                        MessageBubble(
+                            role = MessageRole.ASSISTANT,
+                            content = streamText,
+                            streaming = true,
+                            onImageClick = { previewImage = it }
+                        )
                     }
                 }
             }
         }
     }
-}
 
-/** 压缩图片到 1MB 内 */
-private suspend fun compressIfNeeded(bytes: ByteArray): ByteArray = withContext(Dispatchers.Default) {
-    if (bytes.size <= 1024 * 1024) return@withContext bytes
-    val out = ByteArrayOutputStream()
-    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext bytes
-    var quality = 85
-    while (quality >= 30) {
-        out.reset()
-        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, out)
-        if (out.size() <= 1024 * 1024) break
-        quality -= 15
+    previewImage?.let { dataUrl ->
+        ImagePreviewDialog(dataUrl = dataUrl, onDismiss = { previewImage = null })
     }
-    out.toByteArray()
 }
 
-private fun decodeDataUrl(dataUrl: String): android.graphics.Bitmap? {
-    val base64 = dataUrl.substringAfter("base64,")
-    val bytes = Base64.decode(base64, Base64.NO_WRAP)
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+/**
+ * 把相册图片转成 base64 data URL：
+ * 先按 1280px 采样解码（避免大图 OOM），再压到 700KB 内，
+ * 这样相册里的原始大图也不会因为截断而变成坏图。
+ */
+private fun buildImageDataUrl(context: android.content.Context, uri: android.net.Uri): String? {
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sample = 1
+        while (bounds.outWidth / sample > 2560 || bounds.outHeight / sample > 2560) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, opts)
+        } ?: return null
+
+        // 相册竖拍照片带 EXIF 方向，重编码成 JPEG 前先摆正，否则预览和送模型都会侧倒
+        val orientation = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                android.media.ExifInterface(stream).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+        val upright = ImageUtils.applyExifOrientation(decoded, orientation)
+
+        val maxDim = 1280
+        val scale = maxDim.toFloat() / maxOf(upright.width, upright.height)
+        val bitmap = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                upright,
+                (upright.width * scale).toInt().coerceAtLeast(1),
+                (upright.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            upright
+        }
+
+        val out = ByteArrayOutputStream()
+        var quality = 88
+        while (true) {
+            out.reset()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            if (out.size() <= 700 * 1024 || quality <= 40) break
+            quality -= 12
+        }
+        "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }.getOrNull()
+}
+
+/** 采样解码 data URL（缩略图/预览用），避免主线程解码整张原图 */
+private fun decodeDataUrl(dataUrl: String, reqPx: Int = 320): Bitmap? {
+    return runCatching {
+        val base64 = dataUrl.substringAfter("base64,")
+        val bytes = Base64.decode(base64, Base64.NO_WRAP)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > reqPx * 2 || bounds.outHeight / sample > reqPx * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }.getOrNull()
+}
+
+/** 消息/待发送附件里的图片缩略图，点击可全屏预览 */
+@Composable
+private fun DataUrlImage(dataUrl: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
+    val bmp by produceState<Bitmap?>(null, dataUrl) {
+        value = withContext(Dispatchers.IO) { decodeDataUrl(dataUrl, 320) }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(
+                if (onClick != null) Modifier.clickable { onClick() } else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        val current = bmp
+        if (current != null) {
+            Image(
+                bitmap = current.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text("…", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** 全屏图片预览 */
+@Composable
+private fun ImagePreviewDialog(dataUrl: String, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable { onDismiss() }
+        ) {
+            val bmp by produceState<Bitmap?>(null, dataUrl) {
+                value = withContext(Dispatchers.IO) { decodeDataUrl(dataUrl, 1600) }
+            }
+            bmp?.let { current ->
+                Image(
+                    bitmap = current.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
+            }
+        }
+    }
 }
 
 /** 把 GenStats 序列化为可嵌入 content 的短格式 */
@@ -632,7 +747,12 @@ private fun parseGenStats(content: String): GenStats? {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean = false) {
+private fun MessageBubble(
+    role: MessageRole,
+    content: String,
+    streaming: Boolean = false,
+    onImageClick: (String) -> Unit = {}
+) {
     val isUser = role == MessageRole.USER
     val container = when (role) {
         MessageRole.USER -> MaterialTheme.colorScheme.primary
@@ -689,15 +809,11 @@ private fun MessageBubble(role: MessageRole, content: String, streaming: Boolean
                         modifier = Modifier.padding(bottom = if (cleanText.isNotBlank()) 6.dp else 0.dp)
                     ) {
                         images.forEach { dataUrl ->
-                            val bmp = remember(dataUrl) { decodeDataUrl(dataUrl) }
-                            if (bmp != null) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(80.dp).aspectRatio(1f),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
+                            DataUrlImage(
+                                dataUrl = dataUrl,
+                                modifier = Modifier.size(80.dp),
+                                onClick = { onImageClick(dataUrl) }
+                            )
                         }
                     }
                 }

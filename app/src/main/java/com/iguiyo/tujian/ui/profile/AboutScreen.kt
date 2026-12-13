@@ -56,7 +56,7 @@ fun AboutScreen(onBack: () -> Unit) {
             ) {
                 Text("图鉴", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "本地优先的私人记录与目标追踪工具",
+                    "本地优先的私人记录、目标追踪与 AI 助手",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -68,11 +68,29 @@ fun AboutScreen(onBack: () -> Unit) {
                 InfoRow("包名", BuildConfig.APPLICATION_ID)
             }
 
-            SectionCard(title = "项目说明") {
+            SectionCard(title = "这是什么？") {
                 Text(
-                    "图鉴是一款纯本地优先的安卓应用：图鉴记录、计划打卡、AI 对话与模型清单全部保存在本机私有目录，" +
-                            "不会主动上传任何用户数据。联网仅发生在本地模型文件下载时。",
+                    "图鉴是一款纯本地优先的安卓应用。图鉴记录、计划打卡、self 模块（健身、饮食、开发、阅读、游戏、咨询）" +
+                            "以及 AI 对话与模型清单全部保存在本机私有目录，不会主动上传任何用户数据。" +
+                            "联网仅发生在手动触发本地模型文件下载时。",
                     style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            SectionCard(title = "本地 AI") {
+                Text(
+                    "支持通过 llama.cpp 在本机加载 GGUF 格式模型，进行文本对话、思考模型、代码辅助与视觉问答。" +
+                            "模型文件需自行下载，断点续传、后台 Worker、多下载源（魔搭 / HuggingFace / HF Mirror）可选。" +
+                            "所有推理都在本地完成，不会把聊天内容发到云端。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            SectionCard(title = "隐私说明") {
+                Text(
+                    "不存在账号体系，不收集设备标识，不做埋点统计。媒体、备份、模型文件均存储在应用专属目录，" +
+                            "卸载应用即删除全部本地数据（导出/备份文件请提前另存）。",
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
 
@@ -88,9 +106,11 @@ fun AboutScreen(onBack: () -> Unit) {
                 )
             }
 
-            SectionCard(title = "隐私") {
+            SectionCard(title = "使用提示") {
                 Text(
-                    "不存在账号体系，不收集设备标识，不做埋点统计。删除应用即删除全部本地数据（备份文件请提前导出）。",
+                    "· 若模型下载失败，可在下载页切换「魔搭 / HF Mirror」等数据源，或用「从仓库获取文件列表」核对文件名。\n" +
+                            "· 图鉴记录与打卡支持配图/视频，媒体导入失败时会在界面给出具体原因，常见原因是系统相册权限未授权或所选文件过大。\n" +
+                            "· 首次使用本地模型建议在设置中开启「允许后台运行」，避免大模型加载后被系统回收。",
                     style = MaterialTheme.typography.bodySmall
                 )
             }

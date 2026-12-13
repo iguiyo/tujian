@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -48,7 +50,10 @@ import com.iguiyo.tujian.data.db.entity.GameItem
 import com.iguiyo.tujian.data.db.entity.GameRecord
 import com.iguiyo.tujian.ui.components.ChartPoint
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
+import com.iguiyo.tujian.ui.components.MediaAttachField
+import com.iguiyo.tujian.ui.components.MediaThumbRow
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.theme.ThemedCard
@@ -252,9 +257,15 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
                             Text(DateUtils.formatDate(r.date), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                             Text("${r.durationMin} 分钟", fontWeight = FontWeight.Medium)
                             if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = styleTokens().body)
+                            MediaThumbRow(
+                                imagePath = r.imagePath,
+                                videoPath = r.videoPath,
+                                modifier = Modifier.padding(top = 6.dp),
+                                size = 56.dp
+                            )
                         }
                         IconButton(onClick = { editingRecord = r }) { Icon(Icons.Filled.Edit, contentDescription = "编辑", Modifier.size(20.dp)) }
-                        IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteGameRecord(r) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
+                        IconButton(onClick = { pendingDelete = { scope.launch { deleteAttachments(AppGraph.appContext, r.imagePath, r.videoPath); AppGraph.database.selfDao().deleteGameRecord(r) } } }) { Icon(Icons.Filled.Delete, contentDescription = "删除", Modifier.size(20.dp), tint = Color.Red) }
                     }
                 }
             }
@@ -297,19 +308,27 @@ private fun GameDetailScreen(game: GameItem, onBack: () -> Unit, onEdit: () -> U
 @Composable private fun GameRecordAddDialog(gameId: Long, initial: GameRecord?, onDismiss: () -> Unit, onSave: (GameRecord) -> Unit) {
     var duration by remember { mutableStateOf(initial?.durationMin?.toString() ?: "") }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    var imagePath by remember { mutableStateOf(initial?.imagePath) }
+    var videoPath by remember { mutableStateOf(initial?.videoPath) }
     var date by remember { mutableStateOf(DateUtils.startOfDay(initial?.date ?: DateUtils.startOfToday())) }
     var showDatePicker by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initial == null) "添加游玩记录" else "编辑游玩记录") },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("时长（分钟）") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注（段位/结果/感受等）") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("日期：${DateUtils.formatDate(date)}", modifier = Modifier.weight(1f))
                 TextButton(onClick = { showDatePicker = true }) { Text("更改") }
             }
+            MediaAttachField(
+                imagePath = imagePath,
+                videoPath = videoPath,
+                onImageChange = { imagePath = it },
+                onVideoChange = { videoPath = it }
+            )
         } },
         confirmButton = { TextButton(onClick = {
-            onSave(GameRecord(id = initial?.id ?: 0, gameId = gameId, date = date, durationMin = duration.toIntOrNull() ?: 0, note = note))
+            onSave(GameRecord(id = initial?.id ?: 0, gameId = gameId, date = date, durationMin = duration.toIntOrNull() ?: 0, note = note, imagePath = imagePath, videoPath = videoPath))
         }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
     if (showDatePicker) DatePickerDialogCompat(initialMillis = date, onSelect = { date = DateUtils.startOfDay(it); showDatePicker = false }, onDismiss = { showDatePicker = false })

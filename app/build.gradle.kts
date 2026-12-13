@@ -1,9 +1,26 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+// 发布签名：在项目根目录填写 keystore.properties（该文件不入库）后，
+// assembleRelease 会自动使用正式证书；未填写或信息不完整时回退 debug 签名。
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val releaseStoreFile: File? = keystoreProps.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+    ?.takeIf {
+        it.exists() &&
+            !keystoreProps.getProperty("storePassword").isNullOrBlank() &&
+            !keystoreProps.getProperty("keyPassword").isNullOrBlank()
+    }
 
 android {
     namespace = "com.iguiyo.tujian"
@@ -13,18 +30,35 @@ android {
         applicationId = "com.iguiyo.tujian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "1.1.7"
+        versionCode = 38
+        versionName = "1.1.8"
         vectorDrawables.useSupportLibrary = true
         resourceConfigurations += listOf("zh", "en")
+    }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias") ?: "tujian"
+                keyPassword = keystoreProps.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // 当前项目未配置独立发布证书；使用 debug 签名生成可安装的体验包。
-            signingConfig = signingConfigs.getByName("debug")
+            // 有正式证书用正式证书，否则回退 debug 签名生成可安装的体验包。
+            signingConfig = if (releaseStoreFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -58,6 +92,12 @@ android {
         // 压缩体积较大的 llama.cpp 原生库，安装时由系统解压。
         jniLibs.useLegacyPackaging = true
     }
+
+    // 不把依赖元数据写进 APK，安装包更小
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 // 可选：接入 llama.cpp 原生推理库（需要本地安装 NDK，使用 -PwithLlama=true 开启）
@@ -82,7 +122,6 @@ if (project.hasProperty("withLlama")) {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

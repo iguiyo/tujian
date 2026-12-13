@@ -84,6 +84,8 @@ import com.iguiyo.tujian.ui.components.AppCard
 import com.iguiyo.tujian.ui.components.AppStatRow
 import com.iguiyo.tujian.ui.components.PillChip
 import com.iguiyo.tujian.ui.components.SectionCard
+import com.iguiyo.tujian.ui.components.VideoAudioHint
+import com.iguiyo.tujian.ui.components.bindVideo
 import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.ui.components.toast
@@ -763,6 +765,7 @@ private fun VideoPlayerFullscreen(
     context: android.content.Context,
     onClose: () -> Unit
 ) {
+    VideoAudioHint(videoFile.absolutePath, videoFile)
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -773,13 +776,7 @@ private fun VideoPlayerFullscreen(
                     controller.setAnchorView(vv)
                     controller.setMediaPlayer(vv)
                     vv.setMediaController(controller)
-                    runCatching {
-                        val uri = FileProvider.getUriForFile(
-                            ctx, "${ctx.packageName}.fileprovider", videoFile
-                        )
-                        vv.setVideoURI(uri)
-                    }
-                    vv.setOnPreparedListener {
+                    vv.bindVideo(ctx, videoFile, autoStart = false) {
                         val lp = vv.layoutParams
                         lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
                         lp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -787,7 +784,6 @@ private fun VideoPlayerFullscreen(
                         controller.setAnchorView(vv)
                         vv.start()
                     }
-                    vv.setOnErrorListener { _, _, _ -> true }
                 }
             },
             modifier = Modifier.fillMaxSize()

@@ -22,6 +22,11 @@ build_log_*.txt
 # 本地构建 APK 目录
 /release/
 
+# 发布签名（密钥与密码不入库）
+/keystore.properties
+*.jks
+*.keystore
+
 # 本地隐私/临时产物，永不入库
 /$outDir/
 /.trae/

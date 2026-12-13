@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -48,7 +50,10 @@ import com.iguiyo.tujian.data.db.entity.MediaIdea
 import com.iguiyo.tujian.data.db.entity.MediaIncome
 import com.iguiyo.tujian.data.db.entity.MediaVideo
 import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MediaAttachField
+import com.iguiyo.tujian.ui.components.MediaThumbRow
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.SectionCard
@@ -172,8 +177,14 @@ fun MediaScreen(navController: NavHostController) {
                                     }
                                     Text("${i.platform} · ${i.genre}", style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
                                     if (i.note.isNotBlank()) Text(i.note, style = MaterialTheme.typography.bodySmall)
+                                    MediaThumbRow(
+                                        imagePath = i.imagePath,
+                                        videoPath = i.videoPath,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                        size = 56.dp
+                                    )
                                 }
-                                IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteMediaIdea(i) } } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
+                                IconButton(onClick = { pendingDelete = { scope.launch { deleteAttachments(AppGraph.appContext, i.imagePath, i.videoPath); AppGraph.database.selfDao().deleteMediaIdea(i) } } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                             }
                         }
                     }
@@ -199,8 +210,14 @@ fun MediaScreen(navController: NavHostController) {
                                             Text("💬 ${v.comments}", Modifier.weight(1f))
                                         }
                                         Text(DateUtils.formatDate(v.publishDate), style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                                        MediaThumbRow(
+                                            imagePath = v.imagePath,
+                                            videoPath = v.videoPath,
+                                            modifier = Modifier.padding(top = 6.dp),
+                                            size = 56.dp
+                                        )
                                     }
-                                    IconButton(onClick = { pendingDelete = { scope.launch { AppGraph.database.selfDao().deleteMediaVideo(v) } } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
+                                    IconButton(onClick = { pendingDelete = { scope.launch { deleteAttachments(AppGraph.appContext, v.imagePath, v.videoPath); AppGraph.database.selfDao().deleteMediaVideo(v) } } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red) }
                                 }
                             }
                         }
@@ -275,6 +292,8 @@ fun MediaScreen(navController: NavHostController) {
     }
     var itemName by remember { mutableStateOf(income?.item ?: "") }
     var received by remember { mutableStateOf(income?.received ?: false) }
+    var imagePath by remember { mutableStateOf(idea?.imagePath ?: video?.imagePath) }
+    var videoPath by remember { mutableStateOf(idea?.videoPath ?: video?.videoPath) }
     var publishDate by remember { mutableStateOf(DateUtils.startOfDay(video?.publishDate ?: DateUtils.startOfToday())) }
     var incomeDate by remember { mutableStateOf(DateUtils.startOfDay(income?.date ?: DateUtils.startOfToday())) }
     var showVideoDatePicker by remember { mutableStateOf(false) }
@@ -284,7 +303,7 @@ fun MediaScreen(navController: NavHostController) {
         onDismissRequest = onDismiss,
         title = { Text("${if (isEdit) "编辑" else "添加"} $label") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (tab == "idea") {
                     OutlinedTextField(title, { title = it }, label = { Text("标题") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(genre, { genre = it }, label = { Text("类型（生活/知识/游戏）") }, modifier = Modifier.fillMaxWidth())
@@ -326,6 +345,14 @@ fun MediaScreen(navController: NavHostController) {
                         Switch(checked = received, onCheckedChange = { received = it })
                     }
                 }
+                if (tab != "income") {
+                    MediaAttachField(
+                        imagePath = imagePath,
+                        videoPath = videoPath,
+                        onImageChange = { imagePath = it },
+                        onVideoChange = { videoPath = it }
+                    )
+                }
             }
         },
         confirmButton = {
@@ -333,7 +360,7 @@ fun MediaScreen(navController: NavHostController) {
                 when (tab) {
                     "idea" -> {
                         val base = idea ?: MediaIdea(title = title.ifBlank { "未命名" }, platform = platform)
-                        onSave(base.copy(title = title.ifBlank { "未命名" }, platform = base.platform, genre = genre, status = status, note = note))
+                        onSave(base.copy(title = title.ifBlank { "未命名" }, platform = base.platform, genre = genre, status = status, note = note, imagePath = imagePath, videoPath = videoPath))
                     }
                     "video" -> {
                         val base = video ?: MediaVideo(title = title.ifBlank { "未命名" }, platform = platform)
@@ -342,7 +369,8 @@ fun MediaScreen(navController: NavHostController) {
                                 title = title.ifBlank { "未命名" }, platform = base.platform,
                                 publishDate = publishDate,
                                 views = views.toIntOrNull() ?: 0, likes = likes.toIntOrNull() ?: 0,
-                                collects = collects.toIntOrNull() ?: 0, comments = comments.toIntOrNull() ?: 0
+                                collects = collects.toIntOrNull() ?: 0, comments = comments.toIntOrNull() ?: 0,
+                                imagePath = imagePath, videoPath = videoPath
                             )
                         )
                     }

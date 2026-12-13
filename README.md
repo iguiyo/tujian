@@ -6,22 +6,38 @@
 - **不主动上传**：联网仅发生在本地模型文件下载
 - **可离线 AI**：内置 llama.cpp 推理引擎，加载 GGUF 模型后可完全离线对话（无云端 AI）
 
-| 模块 | 说明 |
+## 应用结构
+
+底部四个一级板块：**图鉴 / self / AI / 设置**。
+
+| 板块 | 说明 |
 |---|---|
-| 📖 图鉴 | 多栏目自由记录（观影/读书/追剧/原创...），每栏目自定义字段 |
-| ✅ 计划 | 目标追踪 + 打卡日历，折线图查看趋势 |
-| 🤖 AI | 仅本地 GGUF 离线对话，思考折叠、流式输出；视觉模型可看图 |
-| 👤 self | 计划 / 健身 / 饮食 / 开发 / 自媒体 / 咨询 / 游戏 / 图鉴总览 八个入口 |
+| 📖 图鉴 | 多栏目自由记录（观影 / 读书 / 追剧 / 原创…），每栏目自定义字段（文本 / 数值 / 图片 / 音频 / 视频 / 品质标签），收藏等级与解锁进度 |
+| 👤 self | 今日概览 + 7 个自管理入口：今日计划、健身计划、饮食计划、开发工作、自媒体、咨询工作、游戏娱乐；每条记录支持配图与视频 |
+| 🤖 AI | 仅本地 GGUF 离线对话，思考内容折叠、思考/不思考切换、流式输出；视觉模型（主模型 + mmproj）可直接发图识图 |
+| ⚙️ 设置 | 数据备份与恢复、导出文件管理、缓存清理、7 套主题、Word / PDF 导出、关于 |
+
+> `计划` 已并入 self 板块的「今日计划」，不再作为独立一级板块。
 
 ## 下载安装
 
-前往 **[v1.1.7 Release](https://github.com/iguiyo/tujian/releases/tag/v1.1.7)** 下载与设备架构匹配的安装包：
+前往 **[v1.1.8 Release](https://github.com/iguiyo/tujian/releases/tag/v1.1.8)** 下载与设备架构匹配的安装包：
 
-- `arm64-v8a`：5.71 MiB，推荐，适用于绝大多数现代 Android 设备
-- `armeabi-v7a`：5.35 MiB，适用于旧的 32 位设备
+- `tujian-v1.1.8-arm64-v8a.apk`：推荐，适用于绝大多数现代 Android 设备
+- `tujian-v1.1.8-armeabi-v7a.apk`：适用于旧的 32 位设备
 - 系统要求：Android 8.0（API 26）及以上
 
-当前安装包使用 debug 证书签名，便于直接安装体验；正式分发时可替换为独立发布签名。
+v1.1.8 使用正式证书签名。如果之前安装过其他证书签名的版本，需要先卸载旧版再安装。
+
+## v1.1.8 更新要点
+
+- **计划打卡记录可编辑**：点击任意一条打卡记录即可回填数值、备注、配图与视频，保存后原地更新
+- **打卡支持视频**：计划打卡与 self 各模块统一支持图片 + 视频附件，可全屏预览播放
+- **模型下载更稳**：视觉推荐模型换成魔搭上有完整 mmproj 的仓库；仅在 HuggingFace 上的仓库（Llama / Phi / Mistral）选中后自动切到 HF Mirror，避免一上来就 404
+- **导入失败可定位**：图片改为单次输入流解码（修复部分机型「选完图立刻失败」），视频扩展名按 MIME 兜底推导；失败时直接显示具体原因（格式不支持 / 空间不足 / 目录不可写）
+- **存储与目录加固**：私有目录写入前做可写性探测，外置存储不可写时自动回退内部目录；下载前检查剩余空间
+- **内存与后台优化**：选图进入相册不再触发模型释放重载，仅在系统真正内存紧张时释放推理资源
+- **关于页更新**：补充板块说明、本地 AI 能力、隐私与使用提示
 
 ## 主题画风
 
@@ -47,9 +63,9 @@
 ## 技术栈
 
 - Kotlin + Jetpack Compose（Material 3，单 Activity 导航）
-- Room 2.6.1（数据库版本 9，含图鉴、self 与 AI 数据表）
+- Room 2.6.1（数据库版本 11，含图鉴、计划、self 与 AI 数据表）
 - WorkManager（模型下载、打卡提醒）
-- llama.cpp（本地 GGUF 推理，可选）
+- llama.cpp + libmtmd（本地 GGUF 推理与视觉，可选）
 - minSdk 26 / targetSdk 35 / JDK 17 / AGP 8.7
 
 ## 构建
@@ -77,7 +93,29 @@ Release 构建会额外启用 R8、资源压缩与原生库压缩；原生构建
 .\gradlew.bat assembleRelease
 ```
 
-产物位于 `app/build/outputs/apk/release/`。
+产物位于 `app/build/outputs/apk/release/`，发布时重命名为：
+
+- `app-arm64-v8a-release.apk` → `tujian-v1.1.8-arm64-v8a.apk`
+- `app-armeabi-v7a-release.apk` → `tujian-v1.1.8-armeabi-v7a.apk`
+
+### 发布签名
+
+在项目根目录填写 `keystore.properties`（已 gitignore，密钥不入库）：
+
+```properties
+storeFile=tujian-release.jks
+storePassword=你的密钥库密码
+keyAlias=tujian
+keyPassword=你的密钥密码
+```
+
+没有密钥库时先生成一次：
+
+```powershell
+keytool -genkeypair -v -keystore tujian-release.jks -alias tujian -keyalg RSA -keysize 2048 -validity 36500
+```
+
+`storeFile` 相对项目根目录（也可写绝对路径）。三项信息齐全时 `assembleRelease` 自动使用正式签名，否则回退 debug 签名，不影响构建。
 
 > 项目路径允许包含中文（gradle.properties 已开启 `android.overridePathCheck=true`）。
 
@@ -101,17 +139,18 @@ Release 构建会额外启用 R8、资源压缩与原生库压缩；原生构建
 app/src/main/java/com/iguiyo/tujian
 ├── ai/              # LlamaEngine + NativeLlamaEngine + LocalModelManager + 模型下载
 ├── data/
-│   ├── db/          # Room（数据库版本 9：图鉴/计划/self/AI 设置）
+│   ├── db/          # Room（数据库版本 11：图鉴/计划/self/AI 设置）
 │   └── entity/      # 数据实体
 ├── ui/
 │   ├── gallery/     # 图鉴多栏目
-│   ├── plan/        # 计划 + 打卡
-│   ├── ai/          # ChatScreen + ModelManageScreen + ThinkSplitter
+│   ├── plan/        # 计划打卡 + self 首页与各子模块入口
+│   ├── ai/          # ChatScreen + ModelDownloadScreen + ModelManageScreen
 │   ├── self/        # 健身 + 饮食 + 开发 + 自媒体 + 咨询 + 游戏 + StableCalendar
 │   ├── profile/     # 设置 / 备份 / 存储清理 / 关于
+│   ├── components/  # 媒体附件、图表、通用控件
 │   └── theme/       # 三套主题材质、明暗配色、Haze 模糊与性能模式
-├── util/            # ExportDirProvider + WordExporter + PdfExporter + BackupManager + ThinkSplitter
-└── worker/          # 模型下载 Worker
+├── util/            # ExportDirProvider + WordExporter + PdfExporter + BackupManager
+└── worker/          # 模型下载、打卡提醒 Worker
 app/src/main/cpp/    # llama.cpp 源码 + llama_jni.cpp（JNI 桥接）
 app/src/main/jniLibs/    # 两种 ABI 各自的 llama.cpp 预编译原生库
 ```

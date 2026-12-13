@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -51,7 +53,10 @@ import com.iguiyo.tujian.data.db.entity.DietFood
 import com.iguiyo.tujian.data.db.entity.DietLog
 import com.iguiyo.tujian.ui.components.isDarkScheme
 import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MediaAttachField
+import com.iguiyo.tujian.ui.components.MediaThumbRow
 import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.theme.ThemedCard
 import com.iguiyo.tujian.util.DateUtils
@@ -181,8 +186,13 @@ fun DietScreen(navController: NavHostController) {
                                 logs.forEach { log ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("• ${log.foodName}${if (log.amount.isNotBlank()) " (${log.amount})" else ""}${if (log.note.isNotBlank()) " — ${log.note}" else ""}", modifier = Modifier.weight(1f), color = onCard)
-                                        IconButton(onClick = { scope.launch { AppGraph.database.selfDao().deleteDiet(log) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.height(18.dp)) }
+                                        IconButton(onClick = { scope.launch { deleteAttachments(AppGraph.appContext, log.imagePath, log.videoPath); AppGraph.database.selfDao().deleteDiet(log) } }) { Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.Red, modifier = Modifier.height(18.dp)) }
                                     }
+                                    MediaThumbRow(
+                                        imagePath = log.imagePath,
+                                        videoPath = log.videoPath,
+                                        modifier = Modifier.padding(start = 10.dp, bottom = 4.dp)
+                                    )
                                 }
                             }
                         }
@@ -216,9 +226,11 @@ private fun Long.getDayOfMonth(): Int = Calendar.getInstance().apply { timeInMil
     var foodName by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var imagePath by remember { mutableStateOf<String?>(null) }
+    var videoPath by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(onDismissRequest = onDismiss, title = { Text("添加 ${meal.label}") },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             if (foods.isNotEmpty()) {
                 Text("常用食物（点击填入）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // 常用食物用 FlowRow 自动换行，避免第 5 个起被挤出/裁切
@@ -242,8 +254,14 @@ private fun Long.getDayOfMonth(): Int = Calendar.getInstance().apply { timeInMil
             OutlinedTextField(value = foodName, onValueChange = { foodName = it }, label = { Text("食物名称") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("数量（如 1 碗、2 个）") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
+            MediaAttachField(
+                imagePath = imagePath,
+                videoPath = videoPath,
+                onImageChange = { imagePath = it },
+                onVideoChange = { videoPath = it }
+            )
         } },
-        confirmButton = { TextButton(onClick = { if (foodName.isNotBlank()) onSave(DietLog(date = getDayStart(y, m, d), meal = meal.key, foodName = foodName, amount = amount, note = note)) }) { Text("保存") } },
+        confirmButton = { TextButton(onClick = { if (foodName.isNotBlank()) onSave(DietLog(date = getDayStart(y, m, d), meal = meal.key, foodName = foodName, amount = amount, note = note, imagePath = imagePath, videoPath = videoPath)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 

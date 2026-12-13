@@ -22,12 +22,47 @@ object FileUtils {
     const val DIR_BACKUP = "backup"
     const val DIR_CACHE = "cache"
 
-    /** 私有根目录：优先使用应用专属外部目录（容量大且无需权限），否则用内部目录 */
+    /** 已完成可写性探测的根目录缓存，避免每次读写都做一次探针写入 */
+    @Volatile
+    private var cachedRoot: File? = null
+
+    /**
+     * 私有根目录：优先使用应用专属外部目录（容量大且无需权限），否则用内部目录。
+     * 外部目录「存在但不可写」的情况真实存在（存储被卸载、被系统限制、空间写满），
+     * 之前只判断 exists()，会导致图片/视频导入与模型下载同时静默失败，这里加写入探针兜底。
+     */
     fun root(context: Context): File {
-        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        cachedRoot?.let { if (it.exists()) return it }
+        val app = context.applicationContext
+        val external = app.getExternalFilesDir(null)
+        val dir = when {
+            external != null && isWritable(external) -> external
+            isWritable(app.filesDir) -> app.filesDir
+            else -> external ?: app.filesDir
+        }
         if (!dir.exists()) dir.mkdirs()
+        cachedRoot = dir
         return dir
     }
+
+    /**
+     * 真实写一个探针文件，确认目录可写。
+     * 不能用 `File.canWrite()`：Android 11+ 的 FUSE 存储上它对可写目录也会返回 false，
+     * 会让「目录明明能写」被误判成不可写。
+     */
+    fun isWritable(dir: File): Boolean {
+        if (!dir.exists() && !dir.mkdirs()) return false
+        return runCatching {
+            val probe = File(dir, ".rw_probe_${System.currentTimeMillis()}")
+            probe.writeText("ok")
+            probe.delete()
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 当前根目录剩余可用空间（字节），用于提前提示「存储空间不足」 */
+    fun availableBytes(context: Context): Long =
+        runCatching { root(context).usableSpace }.getOrDefault(0L)
 
     fun dir(context: Context, relativeDir: String): File {
         val f = File(root(context), relativeDir)
@@ -46,14 +81,27 @@ object FileUtils {
     }
 
     /** 从相册/系统选择器拷贝到私有目录，返回相对路径 */
-    fun copyUri(context: Context, uri: Uri, relativeDir: String, ext: String): String? {
-        return runCatching {
-            val target = newFile(context, relativeDir, ext)
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(target).use { output -> input.copyTo(output) }
-            } ?: return null
-            relativeOf(context, target)
-        }.getOrNull()
+    fun copyUri(context: Context, uri: Uri, relativeDir: String, ext: String): String? =
+        runCatching { copyUriOrThrow(context, uri, relativeDir, ext) }.getOrNull()
+
+    /** 与 copyUri 相同，但失败时抛出带原因异常，供界面直接展示给用户 */
+    fun copyUriOrThrow(context: Context, uri: Uri, relativeDir: String, ext: String): String {
+        val target = newFile(context, relativeDir, ext)
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("无法读取所选文件（系统未提供内容流）")
+        try {
+            input.use { source ->
+                FileOutputStream(target).use { output -> source.copyTo(output) }
+            }
+        } catch (e: Exception) {
+            runCatching { target.delete() }
+            throw IllegalStateException(e.message ?: "写入文件失败", e)
+        }
+        if (target.length() == 0L) {
+            runCatching { target.delete() }
+            throw IllegalStateException("所选文件内容为空")
+        }
+        return relativeOf(context, target)
     }
 
     fun displayName(context: Context, uri: Uri): String {
