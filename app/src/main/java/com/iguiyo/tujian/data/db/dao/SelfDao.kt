@@ -98,6 +98,10 @@ interface SelfDao {
     fun games(): Flow<List<GameItem>>
     @Query("SELECT * FROM self_game")
     suspend fun gamesWithoutFlow(): List<GameItem>
+    @Query("SELECT * FROM self_game WHERE name = :name LIMIT 1")
+    suspend fun gameByName(name: String): GameItem?
+    @Query("SELECT * FROM self_game_record WHERE gameId = :gid AND date = :date LIMIT 1")
+    suspend fun gameRecordOf(gid: Long, date: Long): GameRecord?
     // 同上：游戏是游玩记录的父表，编辑游戏不能把记录级联删掉
     @Upsert
     suspend fun upsertGame(g: GameItem): Long

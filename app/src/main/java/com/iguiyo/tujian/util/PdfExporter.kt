@@ -44,40 +44,63 @@ object PdfExporter {
         val file = File(exportDir, "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.pdf")
 
         val pdf = PdfDocument()
-        val header = listOf("日期", "数值", "单位", "备注")
+        val header = listOf("日期", "数值", "单位", "媒体", "备注")
         val rows = records.sortedBy { it.checkDate }.map { check ->
+            val media = listOfNotNull(
+                check.imagePath?.takeIf { it.isNotBlank() }?.let { "图 1" },
+                check.videoPath?.takeIf { it.isNotBlank() }?.let { "视频 1" }
+            ).joinToString(" / ")
             listOf(
                 DateUtils.format(check.checkDate),
                 formatValue(check.value),
                 plan.unit,
+                media.ifBlank { "-" },
                 check.note.ifBlank { "-" }
             )
         }
-        drawTable(pdf, "${plan.icon} ${plan.name} 打卡记录", header, rows, intArrayOf(120, 70, 55, 270))
+        drawTable(pdf, "${plan.icon} ${plan.name} 打卡记录", header, rows, intArrayOf(100, 60, 45, 220, 90))
         FileOutputStream(file).use { pdf.writeTo(it) }
         pdf.close()
         return file
     }
 
-    /** 图鉴栏目导出 PDF */
-    fun exportGallery(context: Context, categoryName: String, records: List<CategoryRecord>): File {
+    /** 图鉴栏目导出 PDF：逐字段展开成「字段名：值」 */
+    fun exportGallery(
+        context: Context,
+        categoryName: String,
+        fields: List<com.iguiyo.tujian.data.db.entity.TemplateField>,
+        records: List<CategoryRecord>
+    ): File {
         val exportDir = ExportDirProvider.get(context)
         val safeName = categoryName.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(exportDir, "gallery_${System.currentTimeMillis()}_${safeName}.pdf")
 
+        val fieldNameById = fields.associate { it.id to it.name }
+        val fieldUnitById = fields.associate { it.id to (it.unit ?: "") }
         val pdf = PdfDocument()
-        val header = listOf("日期", "主字段", "品质", "媒体", "备注")
+        val header = listOf("日期", "内容", "品质", "媒体", "备注")
         val rows = records.sortedBy { it.recordDate }.map { rec ->
+            val content = rec.values.list.mapNotNull { v ->
+                val name = fieldNameById[v.fieldId] ?: return@mapNotNull null
+                when {
+                    !v.text.isNullOrBlank() -> "$name：${v.text}"
+                    v.number != null -> "$name：${formatValue(v.number)}${fieldUnitById[v.fieldId] ?: ""}"
+                    !v.qualityLabel.isNullOrBlank() -> "$name：${v.qualityLabel}"
+                    v.mediaPaths.isNotEmpty() -> "$name：${v.mediaPaths.size} 个文件"
+                    else -> null
+                }
+            }.joinToString("；")
+            val mediaCount = rec.values.list.sumOf { it.mediaPaths.size }
             listOf(
                 DateUtils.format(rec.recordDate),
-                rec.values.list.firstOrNull()?.text ?: "-",
+                content.ifBlank { "-" },
                 rec.values.list.mapNotNull { it.qualityLabel }.joinToString(" / ").ifBlank { "-" },
-                if (rec.values.list.sumOf { it.mediaPaths.size } > 0) "${rec.values.list.sumOf { it.mediaPaths.size }} 个文件" else "-",
+                if (mediaCount > 0) "$mediaCount 个文件" else "-",
                 rec.note.ifBlank { "-" }
             )
         }
-        // 5 列表宽：日期 100 + 主字段 140 + 品质 80 + 媒体 75 + 备注 120 = 515
-        drawTable(pdf, "图鉴 · $categoryName · 记录", header, rows, intArrayOf(100, 140, 80, 75, 120))
+        // 5 列表宽：日期 80 + 内容 230 + 品质 70 + 媒体 55 + 备注 80 = 515
+        drawTable(pdf, "图鉴 · $categoryName · 记录", header, rows, intArrayOf(80, 230, 70, 55, 80))
         FileOutputStream(file).use { pdf.writeTo(it) }
         pdf.close()
         return file

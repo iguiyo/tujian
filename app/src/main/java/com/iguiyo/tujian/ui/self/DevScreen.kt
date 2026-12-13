@@ -52,11 +52,12 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.DevProgress
 import com.iguiyo.tujian.data.db.entity.DevProject
 import com.iguiyo.tujian.data.db.entity.DevTask
-import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MultiLineChart
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.MediaAttachField
 import com.iguiyo.tujian.ui.components.MediaThumbRow
-import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.ChartColors
+import com.iguiyo.tujian.ui.components.ChartSeries
 import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
@@ -76,43 +77,40 @@ fun DevScreen(navController: NavHostController) {
     var selectedProject by remember { mutableStateOf<DevProject?>(null) }
     var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    // 近 14 天进展记录趋势（全部项目）
+    // 近 14 天趋势：每个项目一条折线；点数据点能看到当天进展备注与任务清单
     val selfDao = remember { AppGraph.database.selfDao() }
     val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
     val allProgress by remember { selfDao.devProgressAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val allTasks by remember { selfDao.devTasksAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val projectNames = remember(projects) { projects.associate { it.id to it.name } }
-    // 点开趋势时，即使当天没有进展备注，也要能看到当前任务状态
-    val taskStatusText = remember(projects, allTasks) {
-        if (projects.isEmpty()) "" else buildString {
-            append("\n\n当前任务状态：")
-            projects.forEach { project ->
+    val trendSeries = remember(trendDates, allProgress, allTasks, projects) {
+        val progressByProject = allProgress.groupBy { it.projectId }
+        projects.filter { progressByProject[it.id]?.isNotEmpty() == true }
+            .sortedByDescending { progressByProject[it.id]?.size ?: 0 }
+            .take(6)
+            .mapIndexed { index, project ->
+                val byDate = progressByProject[project.id].orEmpty()
+                    .groupBy { DateUtils.startOfDay(it.date) }
                 val tasks = allTasks.filter { it.projectId == project.id }
-                append("\n· ${project.name}（${project.status}）待办 ${tasks.count { !it.done }} · 已完成 ${tasks.count { it.done }}")
-                tasks.filter { !it.done }.take(3).forEach { append("\n　- ${it.content}") }
-            }
-        }
-    }
-    val trendPoints = trendDates.map { date ->
-        val dateProgress = allProgress.filter { DateUtils.startOfDay(it.date) == date }
-        ChartPoint(
-            date = date,
-            value = dateProgress.size.toFloat(),
-            title = DateUtils.formatDate(date),
-            detail = if (dateProgress.isEmpty()) {
-                "当日无进展记录$taskStatusText"
-            } else {
-                buildString {
-                    append("进展：${dateProgress.size} 条\n")
-                    dateProgress.forEach { item ->
-                        append("\n· ${projectNames[item.projectId] ?: "未命名项目"}：${item.content}")
+                ChartSeries(
+                    name = project.name,
+                    values = trendDates.map { byDate[it]?.size?.toFloat() ?: 0f },
+                    color = ChartColors[index % ChartColors.size],
+                    details = trendDates.map { date ->
+                        val items = byDate[date].orEmpty()
+                        if (items.isEmpty()) {
+                            ""
+                        } else {
+                            buildString {
+                                items.forEach { append("进展：${it.content}\n") }
+                                append("任务：待办 ${tasks.count { task -> !task.done }} · 已完成 ${tasks.count { task -> task.done }}")
+                                tasks.filter { !it.done }.take(3).forEach { append("\n　- ${it.content}") }
+                            }
+                        }
                     }
-                    append(taskStatusText)
-                }
+                )
             }
-        )
     }
 
     Scaffold(
@@ -136,11 +134,13 @@ fun DevScreen(navController: NavHostController) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
-                    SectionCard(title = "趋势 · 近 14 天进展记录") {
-                        MiniLineChart(
-                            points = trendPoints,
+                    SectionCard(title = "趋势 · 近 14 天各项目进展（点数据点看任务）") {
+                        MultiLineChart(
+                            dates = trendDates,
+                            series = trendSeries,
                             height = 140.dp,
-                            lineColor = Color(0xFF1E88E5)
+                            unit = " 条",
+                            exportName = "开发_项目进展"
                         )
                     }
                 }

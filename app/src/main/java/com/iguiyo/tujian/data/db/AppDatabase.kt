@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
         GameItem::class,
         GameRecord::class
     ],
-    version = 11,
+    version = 14,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -312,22 +312,48 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // 咨询项目支持备注
+                db.execSQL("ALTER TABLE self_consult_project ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        private val MIGRATION_12_13 = object : androidx.room.migration.Migration(12, 13) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // 今日计划支持「仅今天」：0 表示每天重复，非 0 表示只在该日期出现
+                db.execSQL("ALTER TABLE plan_goal ADD COLUMN planDate INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // 数值型计划支持自定义快速打卡步长，默认每次 +1
+                db.execSQL("ALTER TABLE plan_goal ADD COLUMN stepValue REAL NOT NULL DEFAULT 1")
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    NAME
-                )
-                    .addMigrations(
-                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
-                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                        MIGRATION_9_10, MIGRATION_10_11
+                instance ?: run {
+                    val builder = Room.databaseBuilder(
+                        context.applicationContext,
+                        AppDatabase::class.java,
+                        NAME
                     )
-                    .addCallback(seedCallback)
-                    .fallbackToDestructiveMigration()
-                    .build()
-                    .also { instance = it }
+                        .addMigrations(
+                            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
+                            MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                            MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+                            MIGRATION_13_14
+                        )
+                        .addCallback(seedCallback)
+                    // 只在调试包允许清库兜底；正式包缺迁移宁可报错，也不静默清空用户数据
+                    if (com.iguiyo.tujian.BuildConfig.DEBUG) {
+                        builder.fallbackToDestructiveMigration()
+                    }
+                    builder.build().also { instance = it }
+                }
             }
         }
 

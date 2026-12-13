@@ -17,23 +17,23 @@ object Routes {
     fun galleryFields(id: Long) = "gallery/fields/$id"
     fun recordEdit(categoryId: Long, recordId: Long) = "gallery/record/$categoryId/$recordId"
 
-    // self 二级模块
-    const val SELF_PLAN = "self/plan"
+    // self 二级模块（「今日计划」已是 self 首页）
     const val SELF_FITNESS = "self/fitness"
     const val SELF_DIET = "self/diet"
     const val SELF_DEV = "self/dev"
     const val SELF_MEDIA = "self/media"
     const val SELF_GAME = "self/game"
     const val SELF_CONSULT = "self/consult"
+    const val SELF_MODULE = "self/module/{moduleKey}"
     const val PLAN_DETAIL = "self/plan/detail/{planId}"
 
-    fun selfPlan() = SELF_PLAN
     fun selfFitness() = SELF_FITNESS
     fun selfDiet() = SELF_DIET
     fun selfDev() = SELF_DEV
     fun selfMedia() = SELF_MEDIA
     fun selfGame() = SELF_GAME
     fun selfConsult() = SELF_CONSULT
+    fun selfModule(key: String) = "self/module/$key"
     fun planDetail(id: Long) = "self/plan/detail/$id"
 
     // AI

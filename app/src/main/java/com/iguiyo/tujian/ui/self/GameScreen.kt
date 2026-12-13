@@ -48,11 +48,12 @@ import androidx.navigation.NavHostController
 import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.GameItem
 import com.iguiyo.tujian.data.db.entity.GameRecord
-import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MultiLineChart
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.MediaAttachField
 import com.iguiyo.tujian.ui.components.MediaThumbRow
-import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SeriesRow
+import com.iguiyo.tujian.ui.components.aggregateSeries
 import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
@@ -83,33 +84,23 @@ fun GameScreen(navController: NavHostController) {
         g to allRecords.filter { it.gameId == g.id }.sumOf { it.durationMin }
     }.sortedByDescending { it.second }
 
-    // 近 7 天每日时长趋势
+    // 近 7 天趋势：每个游戏一条折线
     val selfDao = remember { AppGraph.database.selfDao() }
     val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 7) }
     val trendRecords by remember {
         selfDao.gameRecordsBetween(trendDates.first(), DateUtils.addDays(trendDates.last(), 1) - 1)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val gameNames = remember(games) { games.associate { it.id to "${it.emoji} ${it.name}" } }
-    val trendPoints = trendDates.map { date ->
-        val dateRecords = trendRecords.filter { DateUtils.startOfDay(it.date) == date }
-        val minutes = dateRecords.sumOf { it.durationMin }
-        ChartPoint(
-            date = date,
-            value = minutes.toFloat(),
-            title = DateUtils.formatDate(date),
-            detail = if (dateRecords.isEmpty()) {
-                "当日无游戏记录"
-            } else {
-                buildString {
-                    append("合计：$minutes 分钟\n")
-                    dateRecords.forEach { record ->
-                        append("\n· ${gameNames[record.gameId] ?: "未知游戏"}　${record.durationMin} 分钟")
-                        if (record.note.isNotBlank()) append("（${record.note}）")
-                    }
-                }
-            }
-        )
-    }
+    val trendSeries = aggregateSeries(
+        dates = trendDates,
+        rows = trendRecords.map { record ->
+            SeriesRow(
+                date = DateUtils.startOfDay(record.date),
+                group = gameNames[record.gameId] ?: "未知游戏",
+                value = record.durationMin.toFloat()
+            )
+        }
+    )
 
     selectedGame?.let { game ->
         GameDetailScreen(game = game, onBack = { selectedGame = null }, onEdit = { editingGame = game; selectedGame = null })
@@ -138,11 +129,13 @@ fun GameScreen(navController: NavHostController) {
                 }
             }
             item {
-                SectionCard(title = "趋势 · 近 7 天时长（分钟）") {
-                    MiniLineChart(
-                        points = trendPoints,
+                SectionCard(title = "趋势 · 近 7 天各游戏时长（分钟）") {
+                    MultiLineChart(
+                        dates = trendDates,
+                        series = trendSeries,
                         height = 150.dp,
-                        lineColor = Color(0xFF6D4C41)
+                        unit = " 分钟",
+                        exportName = "游戏_时长"
                     )
                 }
             }

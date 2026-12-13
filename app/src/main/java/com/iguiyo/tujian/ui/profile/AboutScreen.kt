@@ -70,7 +70,7 @@ fun AboutScreen(onBack: () -> Unit) {
 
             SectionCard(title = "这是什么？") {
                 Text(
-                    "图鉴是一款纯本地优先的安卓应用。图鉴记录、计划打卡、self 模块（健身、饮食、开发、阅读、游戏、咨询）" +
+                    "图鉴是一款纯本地优先的安卓应用。图鉴记录、今日计划（健身、饮食、开发、自媒体、咨询、游戏、通用七个板块）" +
                             "以及 AI 对话与模型清单全部保存在本机私有目录，不会主动上传任何用户数据。" +
                             "联网仅发生在手动触发本地模型文件下载时。",
                     style = MaterialTheme.typography.bodyMedium

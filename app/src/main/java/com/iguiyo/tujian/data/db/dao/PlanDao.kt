@@ -68,6 +68,9 @@ interface PlanCheckInDao {
     @Query("SELECT * FROM plan_check_in ORDER BY checkDate DESC")
     fun observeAll(): Flow<List<PlanCheckIn>>
 
+    @Query("SELECT * FROM plan_check_in WHERE checkDate BETWEEN :from AND :to")
+    fun observeBetween(from: Long, to: Long): Flow<List<PlanCheckIn>>
+
     @Insert
     suspend fun insert(item: PlanCheckIn): Long
 

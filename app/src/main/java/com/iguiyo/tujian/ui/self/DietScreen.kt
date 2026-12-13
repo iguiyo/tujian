@@ -52,10 +52,11 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.DietFood
 import com.iguiyo.tujian.data.db.entity.DietLog
 import com.iguiyo.tujian.ui.components.isDarkScheme
-import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MultiLineChart
 import com.iguiyo.tujian.ui.components.MediaAttachField
 import com.iguiyo.tujian.ui.components.MediaThumbRow
-import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SeriesRow
+import com.iguiyo.tujian.ui.components.aggregateSeries
 import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.SectionCard
 import com.iguiyo.tujian.ui.theme.ThemedCard
@@ -105,38 +106,22 @@ fun DietScreen(navController: NavHostController) {
     val mealCount = MEALS.count { meal -> dayLogs.any { it.meal == meal.key } }
     val totalMeals = 4
 
-    // 近 14 天趋势：每日记录条数
+    // 近 14 天趋势：每个餐次一条折线
     val selfDao = remember { AppGraph.database.selfDao() }
     val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
     val trendLogs by remember {
         selfDao.dietBetween(trendDates.first(), DateUtils.addDays(trendDates.last(), 1) - 1)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val trendPoints = trendDates.map { date ->
-        val dateLogs = trendLogs.filter { DateUtils.startOfDay(it.date) == date }
-        ChartPoint(
-            date = date,
-            value = dateLogs.size.toFloat(),
-            title = DateUtils.formatDate(date),
-            detail = if (dateLogs.isEmpty()) {
-                "当日无饮食记录"
-            } else {
-                buildString {
-                    append("记录数：${dateLogs.size} 条\n")
-                    MEALS.forEach { meal ->
-                        val mealLogs = dateLogs.filter { it.meal == meal.key }
-                        if (mealLogs.isNotEmpty()) {
-                            append("\n${meal.emoji} ${meal.label}：")
-                            append(
-                                mealLogs.joinToString("、") { log ->
-                                    log.foodName + if (log.amount.isNotBlank()) "（${log.amount}）" else ""
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        )
-    }
+    val trendSeries = aggregateSeries(
+        dates = trendDates,
+        rows = trendLogs.map { log ->
+            SeriesRow(
+                date = DateUtils.startOfDay(log.date),
+                group = MEALS.firstOrNull { it.key == log.meal }?.label ?: "其他",
+                value = 1f
+            )
+        }
+    )
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("🍚 饮食计划") }, navigationIcon = {
@@ -153,11 +138,13 @@ fun DietScreen(navController: NavHostController) {
                 StableCalendar(year, month, selectedDay, { selectedDay = it }, dayBadges, dayBg)
             }
             item {
-                SectionCard(title = "趋势 · 近 14 天记录数") {
-                    MiniLineChart(
-                        points = trendPoints,
+                SectionCard(title = "趋势 · 近 14 天各餐次记录数") {
+                    MultiLineChart(
+                        dates = trendDates,
+                        series = trendSeries,
                         height = 150.dp,
-                        lineColor = Color(0xFFFB8C00)
+                        unit = " 条",
+                        exportName = "饮食_餐次"
                     )
                 }
             }

@@ -28,6 +28,14 @@ class CheckInReminderWorker(
         if (planId <= 0) return Result.success()
         val plan = AppGraph.planRepository.getPlan(planId) ?: return Result.success()
         if (plan.archived || !plan.reminderEnabled) return Result.success()
+        // 「仅今天」的计划过了那一天就不再提醒
+        if (plan.planDate != 0L &&
+            DateUtils.startOfDay(plan.planDate) != DateUtils.startOfToday()
+        ) return Result.success()
+        // 每周计划只在设定的星期提醒
+        if (!AppGraph.planRepository.isExpectedDay(plan, DateUtils.startOfToday())) {
+            return Result.success()
+        }
 
         val todaySum = AppGraph.planRepository.todaySum(plan.id)
         // 已达标就不再提醒

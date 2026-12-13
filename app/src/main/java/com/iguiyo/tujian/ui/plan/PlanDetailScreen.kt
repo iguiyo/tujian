@@ -79,6 +79,7 @@ import com.iguiyo.tujian.ui.Routes
 import com.iguiyo.tujian.util.CsvUtils
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
+import com.iguiyo.tujian.util.ImageUtils
 import com.iguiyo.tujian.util.PdfExporter
 import com.iguiyo.tujian.util.WordExporter
 import kotlinx.coroutines.Dispatchers
@@ -111,9 +112,12 @@ fun PlanDetailScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var imagePreview by remember { mutableStateOf<File?>(null) }
     var videoPreview by remember { mutableStateOf<File?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var deletePlanTarget by remember { mutableStateOf(false) }
+    val syncReminder = rememberPlanReminderSync()
 
     val currentPlan = plan
-    LaunchedEffect(currentPlan?.id, rangeDays, checkIns.size) {
+    LaunchedEffect(currentPlan, rangeDays, checkIns) {
         if (currentPlan != null) {
             stats = withContext(Dispatchers.IO) {
                 AppGraph.planRepository.stats(currentPlan, rangeDays)
@@ -151,6 +155,13 @@ fun PlanDetailScreen(
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
+                                text = { Text("编辑计划") },
+                                onClick = {
+                                    menuOpen = false
+                                    showEditor = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("补录历史日期") },
                                 onClick = {
                                     menuOpen = false
@@ -184,6 +195,25 @@ fun PlanDetailScreen(
                                             PdfExporter.share(context, file)
                                         }.onFailure { context.toast("导出 PDF 失败：${it.message}") }
                                     }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("归档该计划") },
+                                onClick = {
+                                    menuOpen = false
+                                    scope.launch {
+                                        AppGraph.planRepository.setArchived(currentPlan, true)
+                                        cancelPlanReminder(currentPlan.id)
+                                        context.toast("已归档")
+                                        onBack()
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除该计划", color = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    menuOpen = false
+                                    deletePlanTarget = true
                                 }
                             )
                             DropdownMenuItem(
@@ -224,8 +254,13 @@ fun PlanDetailScreen(
                         listOf(
                             trackTypeLabel(currentPlan.trackType),
                             cycleLabel(currentPlan),
-                            "目标 ${formatValue(currentPlan.targetValue)}${currentPlan.unit}"
-                        ).joinToString(" · "),
+                            "目标 ${formatValue(currentPlan.targetValue)}${currentPlan.unit}",
+                            if (currentPlan.trackType != TrackType.BOOLEAN &&
+                                (currentPlan.stepValue > 1.0 || currentPlan.targetValue >= 10.0)
+                            ) {
+                                "每次 +${formatValue(currentPlan.stepValue)}${currentPlan.unit}"
+                            } else ""
+                        ).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -308,7 +343,8 @@ fun PlanDetailScreen(
                     MiniLineChart(
                         points = points,
                         height = 200.dp,
-                        lineColor = Color(currentPlan.color)
+                        lineColor = Color(currentPlan.color),
+                        exportName = "计划_${currentPlan.name}"
                     )
                 }
             }
@@ -429,6 +465,38 @@ fun PlanDetailScreen(
                 }
             },
             onDismiss = { deleteTarget = null }
+        )
+    }
+
+    if (showEditor) {
+        PlanEditorDialog(
+            existing = currentPlan,
+            onDismiss = { showEditor = false },
+            onSave = { updated ->
+                scope.launch {
+                    AppGraph.planRepository.updatePlan(updated)
+                    syncReminder(updated)
+                    showEditor = false
+                    context.toast("已保存")
+                }
+            }
+        )
+    }
+
+    if (deletePlanTarget) {
+        ConfirmDialog(
+            title = "删除计划",
+            message = "「${currentPlan.name}」的全部打卡记录都会被删除，且无法恢复。",
+            confirmText = "删除",
+            onConfirm = {
+                scope.launch {
+                    AppGraph.planRepository.deletePlan(currentPlan)
+                    cancelPlanReminder(currentPlan.id)
+                    deletePlanTarget = false
+                    onBack()
+                }
+            },
+            onDismiss = { deletePlanTarget = false }
         )
     }
 
@@ -621,6 +689,15 @@ private fun exportCsv(context: android.content.Context, plan: PlanGoal, checkIns
  */
 private suspend fun createAnalysisSession(plan: PlanGoal, checkIns: List<PlanCheckIn>): Long {
     val sorted = checkIns.sortedBy { it.checkDate }
+    // 随消息附上最近 3 张打卡配图（视频不送视觉模型）
+    val imageDataUrls = sorted.asReversed().asSequence()
+        .mapNotNull { it.imagePath?.takeIf { path -> path.isNotBlank() } }
+        .distinct()
+        .take(3)
+        .mapNotNull { path ->
+            ImageUtils.fileToDataUrl(FileUtils.resolve(AppGraph.appContext, path))
+        }
+        .toList()
     val recordsText = if (sorted.isEmpty()) {
         "（暂无打卡记录）"
     } else {
@@ -645,6 +722,11 @@ private suspend fun createAnalysisSession(plan: PlanGoal, checkIns: List<PlanChe
         appendLine()
         appendLine("📝 打卡明细：")
         appendLine(recordsText)
+        if (imageDataUrls.isNotEmpty()) {
+            appendLine()
+            appendLine("另外随消息附上最近 ${imageDataUrls.size} 张打卡配图，请结合图片内容一起分析：")
+            imageDataUrls.forEach { appendLine("[IMG:$it]") }
+        }
         appendLine()
         appendLine("请给我：")
         appendLine("1. 趋势分析（是否在进步、哪些天表现好/差）")

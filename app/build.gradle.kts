@@ -30,8 +30,8 @@ android {
         applicationId = "com.iguiyo.tujian"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.1.8"
+        versionCode = 39
+        versionName = "1.1.9"
         vectorDrawables.useSupportLibrary = true
         resourceConfigurations += listOf("zh", "en")
     }

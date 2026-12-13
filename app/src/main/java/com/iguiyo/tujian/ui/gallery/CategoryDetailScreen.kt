@@ -91,6 +91,7 @@ import com.iguiyo.tujian.ui.theme.styleTokens
 import com.iguiyo.tujian.ui.components.toast
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
+import com.iguiyo.tujian.util.ImageUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -169,7 +170,7 @@ fun CategoryDetailScreen(
                                 menuOpen = false
                                 runCatching {
                                     val f = com.iguiyo.tujian.util.WordExporter.exportGallery(
-                                        context, category?.name ?: "图鉴", records
+                                        context, category?.name ?: "图鉴", fields, records
                                     )
                                     val sizeKB = (f.length() / 1024).coerceAtLeast(1)
                                     context.toast("✅ Word 已导出\n📁 ${f.absolutePath}\n📦 ${sizeKB} KB")
@@ -182,7 +183,7 @@ fun CategoryDetailScreen(
                                 menuOpen = false
                                 runCatching {
                                     val f = com.iguiyo.tujian.util.PdfExporter.exportGallery(
-                                        context, category?.name ?: "图鉴", records
+                                        context, category?.name ?: "图鉴", fields, records
                                     )
                                     val sizeKB = (f.length() / 1024).coerceAtLeast(1)
                                     context.toast("✅ PDF 已导出\n📁 ${f.absolutePath}\n📦 ${sizeKB} KB")
@@ -222,6 +223,7 @@ fun CategoryDetailScreen(
                     fields = fields,
                     stats = stats,
                     rangeDays = rangeDays,
+                    chartName = category?.name ?: "图鉴",
                     onRangeChange = { rangeDays = it; refreshKey++ }
                 )
             }
@@ -522,11 +524,12 @@ private fun StatPanel(
     fields: List<TemplateField>,
     stats: List<DailyStat>,
     rangeDays: Int,
+    chartName: String,
     onRangeChange: (Int) -> Unit
 ) {
     val statMap = stats.associateBy { it.date }
     val to = DateUtils.startOfToday()
-    // 没有数值字段的栏目没有「汇总值」，趋势改用每日记录数，避免整条线都是 0
+    // 折线反映「记录频次」：每天记了几条。数值汇总只放在浮层里，不再参与折线
     val hasNumeric = fields.any { it.fieldType == FieldType.NUMBER }
     val points = (rangeDays - 1 downTo 0).map { offset ->
         val date = DateUtils.addDays(to, -offset.toLong())
@@ -550,7 +553,7 @@ private fun StatPanel(
         }
         ChartPoint(
             date = date,
-            value = (if (hasNumeric) stat?.total ?: 0.0 else dayRecords.size.toDouble()).toFloat(),
+            value = dayRecords.size.toFloat(),
             title = DateUtils.formatDate(date),
             detail = details
         )
@@ -579,8 +582,12 @@ private fun StatPanel(
             }
         }
         item {
-            SectionCard(title = if (hasNumeric) "趋势" else "趋势 · 每日记录数") {
-                MiniLineChart(points = points, height = 210.dp)
+            SectionCard(title = "趋势 · 每日记录数") {
+                MiniLineChart(
+                    points = points,
+                    height = 210.dp,
+                    exportName = "图鉴_${chartName}_近${rangeDays}天"
+                )
             }
         }
         item {
@@ -705,7 +712,22 @@ private suspend fun createGalleryAnalysisSession(
     records: List<CategoryRecord>
 ): Long {
     val fieldNameById = fields.associate { it.id to it.name }
+    val fieldById = fields.associateBy { it.id }
     val sorted = records.sortedBy { it.recordDate }
+
+    // 随消息附上最近 3 张图片，视觉模型可直接看图；视频无法送进视觉模型，只在文本里列文件名
+    val imageDataUrls = sorted.asReversed().asSequence()
+        .flatMap { rec ->
+            rec.values.list
+                .filter { fieldById[it.fieldId]?.fieldType == FieldType.IMAGE }
+                .flatMap { it.mediaPaths }
+        }
+        .distinct()
+        .take(3)
+        .mapNotNull { path ->
+            ImageUtils.fileToDataUrl(FileUtils.resolve(AppGraph.appContext, path))
+        }
+        .toList()
     val recordsText = if (sorted.isEmpty()) {
         "（暂无记录）"
     } else {
@@ -738,9 +760,18 @@ private suspend fun createGalleryAnalysisSession(
     }
     val prompt = buildString {
         appendLine("你好，请帮我分析一下我在「$categoryName」图鉴栏目里的记录。")
-        appendLine("共 ${sorted.size} 条记录，已整理为结构化文本如下（附件仅列出文件名，无法直接查看图片内容，请基于文字与日期分析）：")
+        if (imageDataUrls.isEmpty()) {
+            appendLine("共 ${sorted.size} 条记录，已整理为结构化文本如下（附件仅列出文件名，无法直接查看图片内容，请基于文字与日期分析）：")
+        } else {
+            appendLine("共 ${sorted.size} 条记录，已整理为结构化文本如下，并随消息附上 ${imageDataUrls.size} 张图片，请结合图片内容一起分析：")
+        }
         appendLine("")
         appendLine(recordsText)
+        if (imageDataUrls.isNotEmpty()) {
+            appendLine("")
+            appendLine("图片附件（按记录时间倒序，最多 3 张）：")
+            imageDataUrls.forEach { appendLine("[IMG:$it]") }
+        }
         appendLine("")
         appendLine("请从以下几个角度帮我分析：")
         appendLine("1. 整体趋势和分布（密集/稀疏/周期性）")

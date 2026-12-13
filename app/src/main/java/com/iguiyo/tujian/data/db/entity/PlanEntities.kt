@@ -26,6 +26,10 @@ data class PlanGoal(
     val weekDays: String = "1,2,3,4,5,6,7",
     /** 达标阈值 */
     val targetValue: Double = 1.0,
+    /** 每次快速打卡累加的量（数值型计划用，默认 1；如跑步 30 分钟每次 +5） */
+    val stepValue: Double = 1.0,
+    /** 仅当天有效：0 = 每天重复；非 0 = 只在这一天出现 */
+    val planDate: Long = 0L,
     val note: String = "",
     val archived: Boolean = false,
     val reminderEnabled: Boolean = false,

@@ -48,11 +48,12 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.ConsultClient
 import com.iguiyo.tujian.data.db.entity.ConsultIncome
 import com.iguiyo.tujian.data.db.entity.ConsultProject
-import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MultiLineChart
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
 import com.iguiyo.tujian.ui.components.MediaAttachField
 import com.iguiyo.tujian.ui.components.MediaThumbRow
-import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.SeriesRow
+import com.iguiyo.tujian.ui.components.aggregateSeries
 import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.SectionCard
@@ -81,29 +82,18 @@ fun ConsultScreen(navController: NavHostController) {
     val unpaidIncome = incomes.filter { !it.received }.sumOf { it.amount }
     val activeClients = projects.filter { it.status == "进行中" }.map { it.clientName }.distinct()
 
-    // 近 14 天收入趋势
+    // 近 14 天收入趋势：每个客户一条折线（客户留空时退回项目名）
     val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
-    val incomePoints = trendDates.map { date ->
-        val dateIncomes = incomes.filter { DateUtils.startOfDay(it.date) == date }
-        val amount = dateIncomes.sumOf { it.amount }
-        ChartPoint(
-            date = date,
-            value = amount.toFloat(),
-            title = DateUtils.formatDate(date),
-            detail = if (dateIncomes.isEmpty()) {
-                "当日无收入记录"
-            } else {
-                buildString {
-                    append("合计：¥${"%.2f".format(amount)}\n")
-                    dateIncomes.forEach { income ->
-                        append("\n· ${income.client} · ${income.project}")
-                        append("　¥${"%.2f".format(income.amount)}")
-                        append(if (income.received) "（已收）" else "（未收）")
-                    }
-                }
-            }
-        )
-    }
+    val incomeSeries = aggregateSeries(
+        dates = trendDates,
+        rows = incomes.map { income ->
+            SeriesRow(
+                date = DateUtils.startOfDay(income.date),
+                group = income.client.ifBlank { income.project.ifBlank { "未标注" } },
+                value = income.amount.toFloat()
+            )
+        }
+    )
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("🤝 咨询工作") }, navigationIcon = {
@@ -155,6 +145,7 @@ fun ConsultScreen(navController: NavHostController) {
                     "project" -> items(projects) { p ->
                         ThemedCard(contentPadding = PaddingValues(0.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Text(p.clientName, style = MaterialTheme.typography.labelSmall, color = styleTokens().body)
+                                if (p.note.isNotBlank()) Text(p.note, style = MaterialTheme.typography.bodySmall)
                                 MediaThumbRow(
                                     imagePath = p.imagePath,
                                     videoPath = p.videoPath,
@@ -170,11 +161,13 @@ fun ConsultScreen(navController: NavHostController) {
                     }
                     "income" -> {
                         item {
-                            SectionCard(title = "趋势 · 近 14 天收入（元）") {
-                                MiniLineChart(
-                                    points = incomePoints,
+                            SectionCard(title = "趋势 · 各客户收入（近 14 天）") {
+                                MultiLineChart(
+                                    dates = trendDates,
+                                    series = incomeSeries,
                                     height = 150.dp,
-                                    lineColor = Color(0xFF00897B)
+                                    unit = " 元",
+                                    exportName = "咨询_客户收入"
                                 )
                             }
                         }
@@ -247,6 +240,7 @@ fun ConsultScreen(navController: NavHostController) {
                 OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
             } else {
                 OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("客户名") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = projectName, onValueChange = { projectName = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
@@ -269,7 +263,7 @@ fun ConsultScreen(navController: NavHostController) {
             when (tab) {
                 "client" -> onSave(ConsultClient(name = name.ifBlank { "未命名" }, industry = industry, note = note, imagePath = imagePath, videoPath = videoPath))
                 "project" -> {
-                    onSave(ConsultProject(clientName = clientName, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0, imagePath = imagePath, videoPath = videoPath))
+                    onSave(ConsultProject(clientName = clientName, name = projectName.ifBlank { "未命名" }, amount = amount.toDoubleOrNull() ?: 0.0, note = note, imagePath = imagePath, videoPath = videoPath))
                 }
                 "income" -> onSave(ConsultIncome(date = date, client = clientName, project = projectName, amount = amount.toDoubleOrNull() ?: 0.0))
             }
@@ -304,12 +298,14 @@ fun ConsultScreen(navController: NavHostController) {
     var pname by remember { mutableStateOf(project.name) }
     var amount by remember { mutableStateOf(project.amount.toString()) }
     var status by remember { mutableStateOf(project.status) }
+    var note by remember { mutableStateOf(project.note) }
     var imagePath by remember { mutableStateOf(project.imagePath) }
     var videoPath by remember { mutableStateOf(project.videoPath) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("编辑项目") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(value = pname, onValueChange = { pname = it }, label = { Text("项目名") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("金额") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
             Row { listOf("进行中", "已结束", "暂停").forEach { s -> FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s) }); Spacer(Modifier.size(6.dp)) } }
             MediaAttachField(
                 imagePath = imagePath,
@@ -318,7 +314,7 @@ fun ConsultScreen(navController: NavHostController) {
                 onVideoChange = { videoPath = it }
             )
         } },
-        confirmButton = { TextButton(onClick = { onSave(project.copy(name = pname, amount = amount.toDoubleOrNull() ?: 0.0, status = status, imagePath = imagePath, videoPath = videoPath)) }) { Text("保存") } },
+        confirmButton = { TextButton(onClick = { onSave(project.copy(name = pname, amount = amount.toDoubleOrNull() ?: 0.0, status = status, note = note, imagePath = imagePath, videoPath = videoPath)) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 

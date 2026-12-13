@@ -49,10 +49,13 @@ import com.iguiyo.tujian.AppGraph
 import com.iguiyo.tujian.data.db.entity.MediaIdea
 import com.iguiyo.tujian.data.db.entity.MediaIncome
 import com.iguiyo.tujian.data.db.entity.MediaVideo
-import com.iguiyo.tujian.ui.components.ChartPoint
+import com.iguiyo.tujian.ui.components.MultiLineChart
 import com.iguiyo.tujian.ui.components.MediaAttachField
 import com.iguiyo.tujian.ui.components.MediaThumbRow
-import com.iguiyo.tujian.ui.components.MiniLineChart
+import com.iguiyo.tujian.ui.components.ChartColors
+import com.iguiyo.tujian.ui.components.ChartSeries
+import com.iguiyo.tujian.ui.components.SeriesRow
+import com.iguiyo.tujian.ui.components.aggregateSeries
 import com.iguiyo.tujian.ui.components.deleteAttachments
 import com.iguiyo.tujian.ui.components.PendingDeleteDialog
 import com.iguiyo.tujian.ui.components.DatePickerDialogCompat
@@ -93,44 +96,37 @@ fun MediaScreen(navController: NavHostController) {
     val trendDates = remember { DateUtils.lastDays(DateUtils.startOfToday(), 14) }
     val platformVideos = videos.filter { it.platform == platform }
     val platformIncomes = incomes.filter { it.platform == platform }
-    val videoPoints = trendDates.map { date ->
-        val dayVideos = platformVideos.filter { DateUtils.startOfDay(it.publishDate) == date }
-        ChartPoint(
-            date = date,
-            value = dayVideos.size.toFloat(),
-            title = DateUtils.formatDate(date),
-            detail = if (dayVideos.isEmpty()) {
-                "当日未发布视频"
-            } else {
-                buildString {
-                    append("发布：${dayVideos.size} 条\n")
-                    dayVideos.forEach { video ->
-                        append("\n· ${video.title}\n　播放 ${video.views} · 点赞 ${video.likes} · 收藏 ${video.collects} · 评论 ${video.comments}")
+    // 视频数据：每条折线是一个视频，只在「发布时间点」显示该视频当时的播放量（不是累计曲线）
+    val videoSeries = platformVideos
+        .filter { DateUtils.startOfDay(it.publishDate) >= trendDates.first() }
+        .sortedByDescending { it.views }
+        .take(6)
+        .mapIndexed { index, video ->
+            val publishDay = DateUtils.startOfDay(video.publishDate)
+            ChartSeries(
+                name = video.title,
+                values = trendDates.map { date -> if (date == publishDay) video.views.toFloat() else 0f },
+                color = ChartColors[index % ChartColors.size],
+                details = trendDates.map { date ->
+                    if (date == publishDay) {
+                        "播放 ${video.views} · 点赞 ${video.likes} · 收藏 ${video.collects} · 评论 ${video.comments}"
+                    } else {
+                        ""
                     }
                 }
-            }
-        )
-    }
-    val incomePoints = trendDates.map { date ->
-        val dayIncomes = platformIncomes.filter { DateUtils.startOfDay(it.date) == date }
-        val amount = dayIncomes.sumOf { it.amount }
-        ChartPoint(
-            date = date,
-            value = amount.toFloat(),
-            title = DateUtils.formatDate(date),
-            detail = if (dayIncomes.isEmpty()) {
-                "当日无收益记录"
-            } else {
-                buildString {
-                    append("合计：¥${"%.2f".format(amount)}\n")
-                    dayIncomes.forEach { income ->
-                        append("\n· ${income.item.ifBlank { "收益" }}　¥${"%.2f".format(income.amount)}")
-                        append(if (income.received) "（已收）" else "（未收）")
-                    }
-                }
-            }
-        )
-    }
+            )
+        }
+    // 收益记录：每条折线是一个收益条目（视频/项目）
+    val incomeSeries = aggregateSeries(
+        dates = trendDates,
+        rows = platformIncomes.map { income ->
+            SeriesRow(
+                date = DateUtils.startOfDay(income.date),
+                group = income.item.ifBlank { "未标注" },
+                value = income.amount.toFloat()
+            )
+        }
+    )
 
     var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -190,11 +186,12 @@ fun MediaScreen(navController: NavHostController) {
                     }
                     "video" -> {
                         item {
-                            SectionCard(title = "趋势 · 近 14 天发布数") {
-                                MiniLineChart(
-                                    points = videoPoints,
+                            SectionCard(title = "趋势 · 各视频发布当日播放量（近 14 天）") {
+                                MultiLineChart(
+                                    dates = trendDates,
+                                    series = videoSeries,
                                     height = 150.dp,
-                                    lineColor = Color(0xFF8E24AA)
+                                    exportName = "自媒体_视频播放"
                                 )
                             }
                         }
@@ -224,11 +221,13 @@ fun MediaScreen(navController: NavHostController) {
                     }
                     "income" -> {
                         item {
-                            SectionCard(title = "趋势 · 近 14 天收益（元）") {
-                                MiniLineChart(
-                                    points = incomePoints,
+                            SectionCard(title = "趋势 · 各视频/项目收益（近 14 天）") {
+                                MultiLineChart(
+                                    dates = trendDates,
+                                    series = incomeSeries,
                                     height = 150.dp,
-                                    lineColor = Color(0xFF2E7D32)
+                                    unit = " 元",
+                                    exportName = "自媒体_收益"
                                 )
                             }
                         }

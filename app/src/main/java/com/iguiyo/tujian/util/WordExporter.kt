@@ -11,16 +11,20 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-/** 统一导出目录：公共 Documents/图鉴导出，用户在文件管理器里可直接看到 */
+/** 统一导出目录：优先公共 Documents/图鉴导出；不可写时退回应用私有目录，保证导出不失败 */
 object ExportDirProvider {
     fun get(context: Context): File {
         val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
             ?: context.getExternalFilesDir(null) ?: context.filesDir
         val dir = File(publicDir, "图鉴导出")
         if (!dir.exists()) dir.mkdirs()
-        return dir
+        if (dir.isDirectory && FileUtils.isWritable(dir)) return dir
+        val fallback = File(context.getExternalFilesDir(null) ?: context.filesDir, "图鉴导出")
+        if (!fallback.exists()) fallback.mkdirs()
+        return fallback
     }
 }
 
@@ -38,33 +42,54 @@ object WordExporter {
     private const val A4_HEIGHT_TWIPS = 16838
 
     fun export(context: Context, plan: PlanGoal, records: List<PlanCheckIn>): File {
-        val header = listOf("日期", "数值", "单位", "备注")
+        val header = listOf("日期", "数值", "单位", "媒体", "备注")
         val rows = records.sortedBy { it.checkDate }.map { check ->
+            val media = listOfNotNull(
+                check.imagePath?.takeIf { it.isNotBlank() }?.let { "图 1" },
+                check.videoPath?.takeIf { it.isNotBlank() }?.let { "视频 1" }
+            ).joinToString(" / ")
             listOf(
                 DateUtils.format(check.checkDate),
                 formatValue(check.value),
                 plan.unit,
-                check.note
+                media.ifBlank { "-" },
+                check.note.ifBlank { "-" }
             )
         }
         val title = "${plan.icon} ${plan.name} 打卡记录"
         val safeName = plan.name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(ExportDirProvider.get(context), "plan_${plan.id}_${System.currentTimeMillis()}_${safeName}.docx")
-        writeDocx(file, buildDocument(title, header, rows, intArrayOf(2000, 1500, 1000, 4526)))
+        writeDocx(file, buildDocument(title, header, rows, intArrayOf(1800, 1200, 800, 4000, 1226)))
         return file
     }
 
-    /** 图鉴栏目导出：把字段值展开成行 */
-    fun exportGallery(context: Context, categoryName: String, records: List<CategoryRecord>): File {
-        val header = listOf("日期", "感想/主字段", "品质", "媒体", "备注")
+    /** 图鉴栏目导出：逐字段展开成「字段名：值」，不再只保留主字段 */
+    fun exportGallery(
+        context: Context,
+        categoryName: String,
+        fields: List<com.iguiyo.tujian.data.db.entity.TemplateField>,
+        records: List<CategoryRecord>
+    ): File {
+        val fieldNameById = fields.associate { it.id to it.name }
+        val fieldUnitById = fields.associate { it.id to (it.unit ?: "") }
+        val header = listOf("日期", "内容", "品质", "媒体", "备注")
         val rows = records.sortedBy { it.recordDate }.map { rec ->
-            val primaryText = rec.values.list.firstOrNull()?.text ?: ""
+            val content = rec.values.list.mapNotNull { v ->
+                val name = fieldNameById[v.fieldId] ?: return@mapNotNull null
+                when {
+                    !v.text.isNullOrBlank() -> "$name：${v.text}"
+                    v.number != null -> "$name：${formatValue(v.number)}${fieldUnitById[v.fieldId] ?: ""}"
+                    !v.qualityLabel.isNullOrBlank() -> "$name：${v.qualityLabel}"
+                    v.mediaPaths.isNotEmpty() -> "$name：${v.mediaPaths.size} 个文件"
+                    else -> null
+                }
+            }.joinToString("；")
             val quality = rec.values.list.mapNotNull { it.qualityLabel }.joinToString(" / ")
             val mediaCount = rec.values.list.sumOf { it.mediaPaths.size }
             val mediaLabel = if (mediaCount > 0) "$mediaCount 个文件" else ""
             listOf(
                 DateUtils.format(rec.recordDate),
-                primaryText,
+                content,
                 quality,
                 mediaLabel,
                 rec.note
@@ -73,13 +98,35 @@ object WordExporter {
         val title = "图鉴 · $categoryName · 记录"
         val safeName = categoryName.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
         val file = File(ExportDirProvider.get(context), "gallery_${System.currentTimeMillis()}_${safeName}.docx")
-        writeDocx(file, buildDocument(title, header, rows, intArrayOf(1600, 2600, 1300, 1100, 2426)))
+        writeDocx(file, buildDocument(title, header, rows, intArrayOf(1500, 3300, 1200, 900, 2126)))
         return file
     }
 
+    /** 预览用：从 docx 包里的 word/document.xml 抽出纯文本 */
+    fun extractText(file: File): String {
+        val xml = runCatching {
+            ZipFile(file).use { zip ->
+                val entry = zip.getEntry("word/document.xml") ?: return@use null
+                zip.getInputStream(entry).bufferedReader().use { it.readText() }
+            }
+        }.getOrNull() ?: return "（无法解析该 Word 文件）"
+        return xml
+            .replace("</w:p>", "\n")
+            .replace("<w:br/>", "\n")
+            .replace("<w:tab/>", "\t")
+            .replace("<[^>]+>".toRegex(), "")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("\n{3,}".toRegex(), "\n\n")
+            .trim()
+            .ifBlank { "（文档没有可预览的文字内容）" }
+    }
+
     /** 调起系统分享，让用户选 Word / WPS 打开 */
-    fun share(context: Context, file: File) {
-        runCatching {
+    fun share(context: Context, file: File) {        runCatching {
             val authority = context.packageName + AUTHORITY_SUFFIX
             val uri = FileProvider.getUriForFile(context, authority, file)
             val intent = Intent(Intent.ACTION_SEND).apply {

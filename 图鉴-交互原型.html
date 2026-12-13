@@ -117,6 +117,33 @@
   .mod-card .top .em{font-size:20px}
   .mod-card .desc{font-size:10.5px;color:var(--muted);line-height:1.4}
   .mod-card .goal{font-size:10.5px;font-weight:700;margin-top:3px}
+  /* 今日计划两列宫格 */
+  .plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .plan-tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 10px 8px;cursor:pointer;transition:transform .12s}
+  .plan-tile:active{transform:scale(.985)}
+  .plan-tile .th{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:800}
+  .plan-tile .th .em{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+  .plan-tile .th .cnt{margin-left:auto;font-size:10px;color:var(--muted);font-weight:600}
+  .plan-tile .th .add{width:21px;height:21px;flex:none;border:none;border-radius:50%;background:rgba(47,93,80,.1);color:var(--accent);font-size:13px;line-height:1;cursor:pointer;padding:0}
+  .plan-tile .tbar{height:3px;border-radius:3px;background:rgba(0,0,0,.08);overflow:hidden;margin:7px 0 2px}
+  .plan-tile .tbar i{display:block;height:100%;border-radius:3px}
+  .plan-tile .empty{font-size:9.5px;color:var(--muted);line-height:1.55;margin-top:6px}
+  .mini-row{display:flex;align-items:center;gap:4px;margin-top:6px}
+  .mini-row .mn{flex:1;min-width:0}
+  .mini-row .mn b{display:block;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini-row .mn .mbar{height:3px;border-radius:3px;background:rgba(0,0,0,.08);overflow:hidden;margin-top:3px}
+  .mini-row .mn .mbar i{display:block;height:100%;border-radius:3px}
+  .mini-row .mv{font-size:9px;color:var(--muted);flex:none}
+  .mini-row .tap{width:22px;height:22px;flex:none;border:none;border-radius:50%;background:rgba(47,93,80,.1);color:var(--accent);font-size:13px;line-height:1;cursor:pointer;padding:0}
+  .mini-row .tap.ok{background:rgba(46,139,87,.16);color:#2E8B57}
+  .plan-tile .more{font-size:9.5px;color:var(--muted);margin-top:5px}
+  .plan-tile.wide{grid-column:1/-1}
+  .plan-tile.wide .gline{font-size:9.5px;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .plan-tile.wide .ar{color:var(--muted);font-size:12px;margin-left:2px}
+  .overview-card .bar{margin:8px 0 0}
+  .psum{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:5px 2px;cursor:pointer;border-radius:8px}
+  .psum:active{background:rgba(0,0,0,.04)}
+  .psum .ar{color:var(--muted)}
   .plan-head{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:8px}
   .plan-head b{color:var(--accent)}
   .plan-group{margin-bottom:10px}
@@ -277,7 +304,7 @@
   .phone[data-style="drawer"]{
     background-image:repeating-linear-gradient(0deg,transparent 0 7px,rgba(90,64,48,.025) 7px 8px);
   }
-  .phone[data-style="drawer"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
+  .phone[data-style="drawer"] :is(.card,.section-card,.mod-card,.plan-tile,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
     border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 0 rgba(90,64,48,.12);
   }
   .phone[data-style="drawer"] .mod-card{position:relative}
@@ -287,13 +314,13 @@
   .phone[data-style="book"]{
     background-image:repeating-linear-gradient(0deg,transparent 0 23px,rgba(54,95,128,.055) 23px 24px);
   }
-  .phone[data-style="book"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
+  .phone[data-style="book"] :is(.card,.section-card,.mod-card,.plan-tile,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
     border:1px solid var(--line);border-radius:10px;box-shadow:2px 2px 0 rgba(84,66,44,.07);
   }
   .phone[data-style="book"] :is(.card,.mod-card,.fld,.stat-box,.theme-row){
     background-image:linear-gradient(90deg,rgba(54,95,128,.10),transparent 16px);
   }
-  .phone[data-style="glass"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
+  .phone[data-style="glass"] :is(.card,.section-card,.mod-card,.plan-tile,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li){
     border:0;box-shadow:none;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   }
   .phone[data-style="glass"] :is(.tabbar,.chat-input){border:0;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
@@ -301,7 +328,7 @@
   .phone[data-style="glass"] .chat-input{background:rgba(18,24,34,.82)}
   .phone[data-style="glass"] .sheet{backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
   .phone[data-performance="true"]{background-image:none}
-  .phone[data-performance="true"] :is(.card,.section-card,.mod-card,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li,.tabbar,.chat-input,.sheet){
+  .phone[data-performance="true"] :is(.card,.section-card,.mod-card,.plan-tile,.plan-row,.msg.bot,.input-row,.set-group,.theme-row,.fld,.stat-box,.li,.tabbar,.chat-input,.sheet){
     box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;transition:none;
   }
   .phone[data-performance="true"] .mod-card::before{display:none}
@@ -367,18 +394,11 @@
         </div>
       </header>
       <div class="scroll">
-        <div class="section-label">self 模块</div>
-        <div class="mod-grid" id="moduleGrid"></div>
+        <div class="section-card overview-card" id="planOverview"></div>
+        <div class="section-label">今日计划 · 按板块</div>
+        <div class="plan-grid" id="planGrid"></div>
 
-        <div class="section-card">
-          <h3>📋 今日计划 · 全模块</h3>
-          <div class="plan-head">
-            <span>今日已完成 <b id="planDone">0/4</b></span>
-            <span style="color:var(--muted)">点 + 快速打卡</span>
-          </div>
-          <div id="planGroups"></div>
-        </div>
-
+        <div class="section-card" id="todayPlanCard"></div>
         <div class="section-card" id="collectCard"></div>
         <div class="section-card" id="todayCard"></div>
       </div>
@@ -537,24 +557,68 @@
   ];
 
   const modules = [
-    { key:"plan",    emoji:"📋", name:"今日计划", desc:"每日任务追踪",  color:"#2F5D50" },
-    { key:"fitness", emoji:"🏃", name:"健身打卡", desc:"跑步/力量/拉伸", color:"#E53935" },
-    { key:"diet",    emoji:"🍚", name:"饮食计划", desc:"早/午/晚/加餐",  color:"#FB8C00" },
-    { key:"dev",     emoji:"💻", name:"开发工作", desc:"项目 + 任务",    color:"#1E88E5" },
-    { key:"media",   emoji:"🎬", name:"自媒体",   desc:"选题/发布/收益", color:"#8E24AA" },
-    { key:"consult", emoji:"🤝", name:"咨询工作", desc:"客户/收入",      color:"#00897B" },
-    { key:"game",    emoji:"🎮", name:"游戏娱乐", desc:"游戏/时长/记录", color:"#6D4C41" },
-    { key:"gallery", emoji:"🏠", name:"图鉴总览", desc:"分类媒体记录",   color:"#3949AB" }
+    { key:"fitness", emoji:"🏃", name:"健身", desc:"跑步/力量/拉伸",  color:"#E53935" },
+    { key:"diet",    emoji:"🍚", name:"饮食", desc:"早/午/晚/加餐",   color:"#FB8C00" },
+    { key:"dev",     emoji:"💻", name:"开发", desc:"项目 + 任务",     color:"#1E88E5" },
+    { key:"media",   emoji:"🎬", name:"自媒体", desc:"选题/发布/收益", color:"#8E24AA" },
+    { key:"consult", emoji:"🤝", name:"咨询", desc:"客户/收入",       color:"#00897B" },
+    { key:"game",    emoji:"🎮", name:"游戏", desc:"游戏/时长/记录",  color:"#6D4C41" },
+    { key:"plan",    emoji:"📋", name:"通用", desc:"不属于其它板块的计划", color:"#2F5D50" }
   ];
 
   const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); };
 
   const plans = [
-    { id:"eat",  module:"diet",    icon:"🍚", name:"吃饭",     target:3, unit:"次",  value:0 },
-    { id:"run",  module:"fitness", icon:"🏃", name:"跑步",     target:1, unit:"次",  value:0 },
-    { id:"wake", module:"plan",    icon:"⏰", name:"早起",     target:1, unit:"次",  value:0 },
-    { id:"code", module:"dev",     icon:"💻", name:"提交代码", target:1, unit:"次",  value:0 }
+    { id:"run",   module:"fitness", icon:"🏃", name:"跑步 30 分钟",  target:30, unit:"分钟", step:5,  value:0 },
+    { id:"water", module:"diet",    icon:"💧", name:"喝水",          target:8,  unit:"杯",   step:1,  value:0 },
+    { id:"eat",   module:"diet",    icon:"🍚", name:"吃饭",          target:3,  unit:"次",   step:1,  value:0 },
+    { id:"code",  module:"dev",     icon:"💻", name:"提交代码",      target:1,  unit:"次",   step:1,  value:0 },
+    { id:"post",  module:"media",   icon:"🎬", name:"发布 1 条内容", target:1,  unit:"条",   step:1,  value:0 },
+    { id:"call",  module:"consult", icon:"📞", name:"跟进客户",      target:3,  unit:"个",   step:1,  value:0 },
+    { id:"game",  module:"game",    icon:"🎮", name:"游玩 60 分钟",  target:60, unit:"分钟", step:15, value:0 },
+    { id:"wake",  module:"plan",    icon:"⏰", name:"早起",          target:1,  unit:"次",   step:1,  value:0 }
   ];
+
+  // 各板块常用模板（对应 APK 的 PlanTemplatePicker）
+  const PLAN_TEMPLATES = {
+    fitness:[
+      { icon:"🏃", name:"跑步 30 分钟", target:30, unit:"分钟", step:5 },
+      { icon:"💪", name:"力量训练 30 分钟", target:30, unit:"分钟", step:5 },
+      { icon:"🧘", name:"拉伸 10 分钟", target:10, unit:"分钟", step:5 },
+      { icon:"👟", name:"步数 8000 步", target:8000, unit:"步", step:1000 }
+    ],
+    diet:[
+      { icon:"💧", name:"喝水 8 杯", target:8, unit:"杯", step:1 },
+      { icon:"🍎", name:"吃水果 2 份", target:2, unit:"份", step:1 },
+      { icon:"🍳", name:"按时吃早餐", target:1, unit:"次", step:1 },
+      { icon:"🌙", name:"不吃宵夜", target:1, unit:"次", step:1 }
+    ],
+    dev:[
+      { icon:"⌨️", name:"写代码 2 小时", target:2, unit:"小时", step:0.5 },
+      { icon:"🐞", name:"修 bug 1 个", target:1, unit:"个", step:1 },
+      { icon:"📦", name:"提交代码 1 次", target:1, unit:"次", step:1 }
+    ],
+    media:[
+      { icon:"🎬", name:"发布 1 条内容", target:1, unit:"条", step:1 },
+      { icon:"✍️", name:"写脚本 1 篇", target:1, unit:"篇", step:1 },
+      { icon:"💬", name:"回复评论", target:1, unit:"次", step:1 }
+    ],
+    consult:[
+      { icon:"📞", name:"跟进客户 3 个", target:3, unit:"个", step:1 },
+      { icon:"📝", name:"写方案 1 份", target:1, unit:"份", step:1 },
+      { icon:"🔁", name:"客户回访", target:1, unit:"次", step:1 }
+    ],
+    game:[
+      { icon:"✅", name:"完成日常任务", target:1, unit:"次", step:1 },
+      { icon:"🎮", name:"游玩 60 分钟", target:60, unit:"分钟", step:15 }
+    ],
+    plan:[
+      { icon:"📚", name:"读书 30 分钟", target:30, unit:"分钟", step:10 },
+      { icon:"🎓", name:"学习 1 小时", target:1, unit:"小时", step:0.5 },
+      { icon:"🌙", name:"早睡", target:1, unit:"次", step:1 },
+      { icon:"💰", name:"记账", target:1, unit:"次", step:1 }
+    ]
+  };
   // 历史打卡（近 14 天）——用于「近 14 天」趋势图，避免曲线是假数据
   function daysAgoISO(n){
     const d = new Date(Date.now() - n * 86400000);
@@ -988,63 +1052,90 @@
 
   /* ---------- self ---------- */
   function planDoneCount(){ return plans.filter(p => p.value >= p.target).length; }
+  function planProgress(p){ return Math.max(0, Math.min(1, p.value / p.target)); }
+  function planStep(p){ return p.step && p.step > 0 ? p.step : 1; }
+  function planAdd(p){
+    if (p.value >= p.target){ toast("今天已经达标了"); return; }
+    const step = Math.min(planStep(p), p.target - p.value);
+    p.value += step;
+    renderSelf();
+    toast(p.value >= p.target ? "已完成 ✓" : "已记录 +" + fmt(step) + (p.unit || ""));
+  }
+  function moduleProgress(key){
+    const group = plans.filter(p => p.module === key);
+    if (!group.length) return 0;
+    return group.reduce((s, p) => s + planProgress(p), 0) / group.length;
+  }
 
   function renderSelf(){
     $("#greeting").textContent = greeting();
     $("#todayLabel").textContent = todayLabel();
 
-    $("#moduleGrid").innerHTML = modules.map(m => {
-      const group = plans.filter(p => p.module === m.key);
-      const done = group.filter(p => p.value >= p.target).length;
-      const goal = group.length ? `今日 ${done}/${group.length} 个目标` : "";
-      return `<div class="mod-card" data-mod="${m.key}" style="background:${hexA(m.color,.14)}">
-        <div class="top"><span class="em">${m.emoji}</span><span style="color:${m.color}">${m.name}</span></div>
-        <div><div class="desc">${m.desc}</div>${goal ? `<div class="goal" style="color:${m.color}">${goal}</div>` : ""}</div>
-      </div>`;
-    }).join("");
-    $$("#moduleGrid .mod-card").forEach(el => {
-      el.addEventListener("click", () => {
-        const key = el.dataset.mod;
-        if (key === "gallery"){ go("gallery"); return; }
-        openPage("mod-" + key);
-      });
-    });
+    const done = planDoneCount();
+    $("#planOverview").innerHTML =
+      `<h3>📋 今日完成 ${done} / ${plans.length}</h3>
+       <div class="bar"><i style="width:${plans.length ? done / plans.length * 100 : 0}%"></i></div>
+       <div style="font-size:11px;color:var(--muted)">点计划右侧圆形按钮打卡，数值型按步长累加</div>`;
 
-    $("#planDone").textContent = planDoneCount() + "/" + plans.length;
-    let groupsHtml = "";
-    modules.forEach(m => {
+    const generalModule = modules.find(m => m.key === "plan");
+    const generalPlans = plans.filter(p => p.module === "plan");
+    const generalDone = generalPlans.filter(p => p.value >= p.target).length;
+    const generalHtml = `<div class="plan-tile wide" data-mod="plan">
+        <div class="th"><span class="em" style="background:${hexA(generalModule.color,.16)}">${generalModule.emoji}</span>
+          <span style="color:${generalModule.color}">${generalModule.name}</span>
+          <span class="cnt">${generalDone}/${generalPlans.length}</span>
+          <button class="add" data-tpl="plan">＋</button>
+          <span class="ar">›</span>
+        </div>
+        <div class="tbar"><i style="width:${moduleProgress("plan")*100}%;background:${generalModule.color}"></i></div>
+        <div class="gline">${generalPlans.length
+          ? generalPlans.slice(0,3).map(p => p.icon + " " + esc(p.name) + " " + fmt(p.value) + "/" + fmt(p.target) + p.unit).join(" · ")
+            + (generalPlans.length > 3 ? " 等 " + generalPlans.length + " 条" : "")
+          : "还没有计划，点＋添加自定义计划"}</div>
+      </div>`;
+
+    $("#planGrid").innerHTML = modules.filter(m => m.key !== "plan").map(m => {
       const group = plans.filter(p => p.module === m.key);
-      if (group.length === 0) return;
-      const done = group.filter(p => p.value >= p.target).length;
-      groupsHtml += `<div class="plan-group">
-        <div class="gh"><span style="color:${m.color}">${m.emoji} ${m.name}</span><span class="cnt">${done}/${group.length}</span></div>`;
-      group.forEach(p => {
-        const isDone = p.value >= p.target;
-        groupsHtml += `<div class="plan-row" data-plan="${p.id}">
-          <span class="em">${p.icon}</span>
-          <div class="pn"><b>${p.name}</b>
-            <span class="${isDone ? "done" : ""}">${isDone ? "✓ 今日已打卡 " : "今日 "}${fmt(p.value)}/${fmt(p.target)}${p.unit}</span>
+      const d = group.filter(p => p.value >= p.target).length;
+      const ratio = moduleProgress(m.key);
+      const rows = group.slice(0, 3).map(p => {
+        const ok = p.value >= p.target;
+        const pr = planProgress(p);
+        return `<div class="mini-row" data-plan="${p.id}">
+          <div class="mn"><b>${p.icon} ${esc(p.name)}</b>
+            <div class="mbar"><i style="width:${pr*100}%;background:${ok ? "#2E8B57" : m.color}"></i></div>
           </div>
-          ${isDone ? `<span class="ok">✓</span>` : `<button class="add" data-add="${p.id}">＋</button>`}
+          <span class="mv">${fmt(p.value)}/${fmt(p.target)}</span>
+          <button class="tap ${ok ? "ok" : ""}" data-tap="${p.id}">${ok ? "✓" : "＋"}</button>
         </div>`;
+      }).join("");
+      return `<div class="plan-tile" data-mod="${m.key}">
+        <div class="th"><span class="em" style="background:${hexA(m.color,.16)}">${m.emoji}</span>
+          <span style="color:${m.color}">${m.name}</span>
+          <span class="cnt">${d}/${group.length}</span>
+          <button class="add" data-tpl="${m.key}">＋</button>
+        </div>
+        <div class="tbar"><i style="width:${ratio*100}%;background:${m.color}"></i></div>
+        ${group.length ? rows + (group.length > 3 ? `<div class="more">还有 ${group.length-3} 条 ›</div>` : "")
+                       : `<div class="empty">还没有计划<br>点右上 ＋ 从模板添加</div>`}
+      </div>`;
+    }).join("") + generalHtml;
+
+    $$("#planGrid .plan-tile").forEach(el => {
+      el.addEventListener("click", e => {
+        if (e.target.closest("[data-tap]") || e.target.closest("[data-tpl]")) return;
+        openPage("modulePlans", el.dataset.mod);
       });
-      groupsHtml += `</div>`;
     });
-    $("#planGroups").innerHTML = groupsHtml;
-    $$("#planGroups .add").forEach(btn => {
-      btn.addEventListener("click", e => {
-        e.stopPropagation();
-        const p = plans.find(x => x.id === btn.dataset.add);
-        if (!p) return;
-        if (p.value >= p.target){ toast("今日已打卡"); return; }
-        p.value += 1;
-        renderSelf();
-        if (p.value >= p.target) toast("今日已打卡 ✓");
-      });
-    });
-    $$("#planGroups .plan-row").forEach(row => {
-      row.addEventListener("click", () => openPage("planDetail", row.dataset.plan));
-    });
+    $$("#planGrid [data-tap]").forEach(btn => btn.addEventListener("click", e => {
+      e.stopPropagation();
+      const p = plans.find(x => x.id === btn.dataset.tap);
+      if (p) planAdd(p);
+    }));
+    $$("#planGrid [data-tpl]").forEach(btn => btn.addEventListener("click", e => {
+      e.stopPropagation();
+      openPage("planTemplates", btn.dataset.tpl);
+    }));
 
     // 图鉴收集
     const totalRecords = categories.reduce((s,c) => s + c.records.length, 0);
@@ -1068,7 +1159,28 @@
       el.addEventListener("click", () => openDetail(el.dataset.gcat));
     });
 
-    // 今日记录
+    // 今日计划（只统计计划打卡）
+    const planSummary = modules.map(m => {
+      const group = plans.filter(p => p.module === m.key);
+      if (!group.length) return "";
+      const d2 = group.filter(p => p.value >= p.target).length;
+      return `<div class="psum" data-pmod="${m.key}">
+        <span style="color:${m.color};font-weight:700">${m.emoji} ${m.name}</span>
+        <span style="flex:1"></span>
+        <span style="color:var(--muted)">${d2}/${group.length} 条</span>
+        <span class="ar">›</span>
+      </div>`;
+    }).filter(Boolean).join("");
+    $("#todayPlanCard").innerHTML =
+      `<h3>📋 今日计划</h3>
+       <div class="plan-head"><span>完成 <b>${done}/${plans.length}</b> 条</span>
+         <span style="color:var(--muted)">点板块进计划页</span></div>` +
+      (planSummary || `<div style="font-size:11px;color:var(--muted)">今天还没有计划，在上方板块卡片点 ＋ 添加</div>`);
+    $$("#todayPlanCard [data-pmod]").forEach(el => {
+      el.addEventListener("click", () => openPage("modulePlans", el.dataset.pmod));
+    });
+
+    // 今日记录（只统计各模块真实记录）
     const t = todayISO();
     const fitToday = selfData.fitness.filter(x => x.date === t);
     const dietToday = selfData.diet.filter(x => x.date === t);
@@ -1076,8 +1188,8 @@
     $("#todayCard").innerHTML =
       `<h3>📊 今日记录</h3>
        <div class="today-line">
-         🏃 健身：${fitToday.length} 条 · ${fitToday.reduce((s,x) => s + x.mins, 0)} 分钟<br>
-         🍚 饮食：${dietToday.length} 条记录<br>
+         🏃 健身记录：${fitToday.length} 条 · ${fitToday.reduce((s,x) => s + x.mins, 0)} 分钟<br>
+         🍚 饮食记录：${dietToday.length} 条<br>
          💻 开发：进行中项目 ${devActive} 个<br>
          🏠 图鉴：今日新增 ${galToday} 条记录
        </div>`;
@@ -1370,10 +1482,10 @@
       <div class="mini-title">快速打卡</div>
       <div class="li" id="planCheck">
         <span class="em">${p.icon}</span>
-        <div class="lt"><b>${esc(p.name)}</b><span>所属模块：${m.emoji} ${m.name}</span></div>
-        <span class="num">${done ? "✓ 已打卡" : "＋1"}</span>
+        <div class="lt"><b>${esc(p.name)}</b><span>所属模块：${m.emoji} ${m.name} · 每次 +${fmt(planStep(p))}${p.unit}</span></div>
+        <span class="num">${done ? "✓ 已打卡" : "＋" + fmt(planStep(p))}</span>
       </div>
-      <div class="page-hint">每次点击只 +1；达到目标后当天不再重复写入。</div>`;
+      <div class="page-hint">每次点击按步长累加，最后一次不足步长自动补齐；达到目标后当天不再写入。</div>`;
     return {
       title:p.icon + " " + p.name,
       html,
@@ -1383,12 +1495,7 @@
           const wrap = $("#planChart");
           if (wrap) renderChart(wrap, values, labels, labels.map((l, i) => l + "\n完成 " + values[i] + p.unit));
         });
-        $("#planCheck").addEventListener("click", () => {
-          if (p.value >= p.target){ toast("今日已打卡"); return; }
-          p.value += 1;
-          rerender(); renderSelf();
-          toast(p.value >= p.target ? "今日已打卡 ✓" : "打卡成功 +1");
-        });
+        $("#planCheck").addEventListener("click", () => planAdd(p));
       }
     };
   };
@@ -1442,9 +1549,9 @@
           const p = plans.find(x => x.id === b.dataset.pcheck);
           if (!p) return;
           if (planAchieved(p)){ toast("今日已打卡"); return; }
-          p.value = Math.min(p.value + 1, p.target);
+          p.value = Math.min(p.value + planStep(p), p.target);
           rerender(); renderSelf();
-          toast(planAchieved(p) ? "今日打卡成功 ✓" : "打卡成功 +1");
+          toast(planAchieved(p) ? "今日打卡成功 ✓" : "打卡成功 +" + fmt(planStep(p)));
         }));
         $$("#pageBody [data-pmore]").forEach(b => b.addEventListener("click", e => {
           e.stopPropagation();
@@ -1474,10 +1581,11 @@
   function planRowHtml(p){
     const done = planAchieved(p);
     const streak = planStreak(p);
+    const stepHint = p.target > 1 ? ` · 每次 +${fmt(planStep(p))}${p.unit}` : "";
     return `<div class="li" data-planrow="${p.id}">
       <span class="em">${p.icon}</span>
       <div class="lt"><b>${esc(p.name)}${p.archived ? ` <span class="tag">已归档</span>` : ""}</b>
-        <span>今日 ${fmt(p.value)}/${fmt(p.target)}${p.unit}${streak > 1 ? " · 连续 " + streak + " 天" : ""}</span></div>
+        <span>今日 ${fmt(p.value)}/${fmt(p.target)}${p.unit}${stepHint}${streak > 1 ? " · 连续 " + streak + " 天" : ""}</span></div>
       ${p.archived ? "" : (done
         ? `<span class="ok" data-pcheck="${p.id}">✓</span>`
         : `<button class="pick" data-pcheck="${p.id}">＋</button>`)}
@@ -1485,30 +1593,117 @@
     </div>`;
   }
 
-  function editPlan(p){
+  /* 板块计划页：对应 APK「点宫格卡片进入板块计划页」 */
+  PAGES["modulePlans"] = function(moduleKey){
+    const key = moduleKey || "plan";
+    const m = modules.find(x => x.key === key) || modules[0];
+    const list = plans.filter(p => p.module === key && !p.archived);
+    const done = list.filter(planAchieved).length;
+    let html = `<div class="stat-grid">
+        <div class="stat-box"><b>${done}/${list.length}</b><span>今日完成</span></div>
+        <div class="stat-box"><b>${list.length}</b><span>计划条数</span></div>
+      </div>`;
+    if (!list.length)
+      html += `<div class="empty-sm">今天还没有计划<br>点右下角从常用模板添加</div>`;
+    list.forEach(p => { html += planRowHtml(p); });
+    if (key !== "plan") html += `<div class="li" id="modRecords"><span class="em">📊</span>
+      <div class="lt"><b>查看${m.name}记录</b><span>这一板块的原始记录与趋势</span></div><span class="ar">›</span></div>`;
+    return {
+      title:m.emoji + " " + m.name + "计划", fab:"＋ 添加计划", back:"self", html,
+      onFab: () => openPage("planTemplates", key),
+      bind(){
+        $$("#pageBody [data-planrow]").forEach(el => el.addEventListener("click", e => {
+          if (e.target.closest("[data-pcheck]") || e.target.closest("[data-pmore]")) return;
+          openPage("planDetail", el.dataset.planrow);
+        }));
+        $$("#pageBody [data-pcheck]").forEach(b => b.addEventListener("click", e => {
+          e.stopPropagation();
+          const p = plans.find(x => x.id === b.dataset.pcheck);
+          if (p) planAdd(p);
+        }));
+        $$("#pageBody [data-pmore]").forEach(b => b.addEventListener("click", e => {
+          e.stopPropagation();
+          const p = plans.find(x => x.id === b.dataset.pmore);
+          if (!p) return;
+          showActions(p.name, [
+            { label:"编辑计划", fn:() => editPlan(p) },
+            { label:p.archived ? "取消归档" : "归档", fn:() => { p.archived = !p.archived; rerender(); renderSelf(); } },
+            { label:"删除", danger:true, fn:() => confirmBox("删除计划",
+                "「" + p.name + "」的全部打卡记录都会被删除，且无法恢复。", () => {
+                  const i = plans.indexOf(p);
+                  if (i >= 0) plans.splice(i, 1);
+                  rerender(); renderSelf(); toast("已删除计划");
+                }) }
+          ]);
+        }));
+        const rec = $("#modRecords");
+        if (rec) rec.addEventListener("click", () => openPage("mod-" + key));
+      }
+    };
+  };
+
+  function editPlan(p, defaultModule){
+    const startMod = defaultModule || (p ? p.module : modules[modules.length - 1].key);
+    const startName = (modules.find(m => m.key === startMod) || modules[0]).name;
     showForm(p ? "编辑计划" : "新建计划", [
-      { key:"name", label:"计划名称", type:"text", value:p ? p.name : "", ph:"例如：跑步" },
+      { key:"name", label:"计划名称", type:"text", value:p ? p.name : "", ph:"例如：跑步 30 分钟" },
       { key:"icon", label:"图标", type:"text", value:p ? p.icon : "🎯" },
       { key:"module", label:"所属模块", type:"chips", options:modules.map(m => m.name),
-        value:p ? (modules.find(m => m.key === p.module) || modules[0]).name : modules[0].name },
+        value:p ? (modules.find(m => m.key === p.module) || modules[0]).name : startName },
       { key:"target", label:"每日目标值", type:"number", value:p ? String(p.target) : "1" },
-      { key:"unit", label:"单位", type:"text", value:p ? p.unit : "次" }
+      { key:"unit", label:"单位", type:"text", value:p ? p.unit : "次" },
+      { key:"step", label:"每次快速打卡增加", type:"number", value:p ? String(planStep(p)) : "1",
+        ph:"跑步 30 分钟填 5" }
     ], out => {
       if (!out.name){ toast("请填写计划名称"); return; }
       const mod = modules.find(m => m.name === out.module) || modules[0];
       const target = Number(out.target) || 1;
+      const step = Math.max(0.1, Number(out.step) || 1);
       if (p){
         p.name = out.name; p.icon = out.icon || "🎯";
-        p.module = mod.key; p.target = target; p.unit = out.unit || "次";
+        p.module = mod.key; p.target = target; p.unit = out.unit || "次"; p.step = step;
         toast("已保存计划");
       } else {
         plans.push({ id:"p" + nid(), module:mod.key, icon:out.icon || "🎯", name:out.name,
-          target, unit:out.unit || "次", value:0, archived:false, log:{} });
+          target, unit:out.unit || "次", step, value:0, archived:false, log:{} });
         toast("已创建计划");
       }
       rerender(); renderSelf();
     });
   }
+
+  /* 板块模板：对应 APK 的 PlanTemplatePicker */
+  PAGES["planTemplates"] = function(moduleKey){
+    const key = moduleKey || "plan";
+    const m = modules.find(x => x.key === key) || modules[0];
+    const tpl = PLAN_TEMPLATES[key] || [];
+    const names = new Set(plans.filter(p => p.module === key).map(p => p.name));
+    const html = `<div class="page-hint">点「添加」直接建好，之后可以在计划详情里改目标值与步长。</div>` +
+      tpl.map((t, i) => {
+        const added = names.has(t.name);
+        return `<div class="li">
+          <span class="em">${t.icon}</span>
+          <div class="lt"><b>${esc(t.name)}</b><span>每天 ${fmt(t.target)}${t.unit} · 每次 +${fmt(t.step)}</span></div>
+          ${added ? `<span class="num">已添加</span>` : `<button class="pick" data-tplidx="${i}">添加</button>`}
+        </div>`;
+      }).join("") +
+      `<div style="margin-top:14px"><button class="pick" id="tplCustom" style="width:100%">自定义计划…</button></div>`;
+    return {
+      title:m.emoji + " 添加计划", back:"self", html,
+      bind(){
+        $$("#pageBody [data-tplidx]").forEach(b => b.addEventListener("click", () => {
+          const t = tpl[Number(b.dataset.tplidx)];
+          if (!t) return;
+          plans.push({ id:"p" + nid(), module:key, icon:t.icon, name:t.name,
+            target:t.target, unit:t.unit, step:t.step, value:0, archived:false, log:{} });
+          renderPage(); renderSelf();
+          toast("已添加「" + t.name + "」");
+        }));
+        const c = $("#tplCustom");
+        if (c) c.addEventListener("click", () => editPlan(null, key));
+      }
+    };
+  };
 
   /* ---------- self 模块二级页 ---------- */
   function weekStart(){

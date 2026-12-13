@@ -155,6 +155,7 @@ data class ConsultProject(
     val name: String,
     val amount: Double = 0.0,
     val status: String = "进行中",
+    val note: String = "",
     val imagePath: String? = null,
     val videoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()

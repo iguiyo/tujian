@@ -4,6 +4,8 @@ import android.content.Context
 import com.iguiyo.tujian.data.db.AppDatabase
 import com.iguiyo.tujian.data.db.entity.Category
 import com.iguiyo.tujian.data.db.entity.CategoryRecord
+import com.iguiyo.tujian.data.db.entity.GameItem
+import com.iguiyo.tujian.data.db.entity.GameRecord
 import com.iguiyo.tujian.data.db.entity.TemplateField
 import com.iguiyo.tujian.data.model.FieldType
 import com.iguiyo.tujian.data.model.FieldValue
@@ -13,6 +15,7 @@ import com.iguiyo.tujian.data.model.QualityOptions
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
 import kotlinx.coroutines.flow.Flow
+import kotlin.math.roundToInt
 
 /** 单个日期的汇总数据 */
 data class DailyStat(
@@ -60,7 +63,10 @@ class GalleryRepository(
     suspend fun deleteCategory(item: Category) {
         val fields = fieldDao.getByCategory(item.id)
         val records = recordDao.getAllOnce().filter { it.categoryId == item.id }
-        records.forEach { record -> cleanupMedia(record.values, fields) }
+        records.forEach { record ->
+            syncGameRecord(record, removed = true)
+            cleanupMedia(record.values, fields)
+        }
         FileUtils.delete(context, item.coverPath)
         recordDao.deleteByCategory(item.id)
         fieldDao.deleteByCategory(item.id)
@@ -134,7 +140,7 @@ class GalleryRepository(
     suspend fun listFields(categoryId: Long): List<TemplateField> = fieldDao.getByCategory(categoryId)
 
     suspend fun saveRecord(record: CategoryRecord): Long {
-        return if (record.id == 0L) {
+        val id = if (record.id == 0L) {
             recordDao.insert(record)
         } else {
             val old = recordDao.getById(record.id)
@@ -143,16 +149,60 @@ class GalleryRepository(
                 val oldPaths = old.values.list.flatMap { it.mediaPaths }.toSet()
                 val newPaths = record.values.list.flatMap { it.mediaPaths }.toSet()
                 (oldPaths - newPaths).forEach { path -> FileUtils.delete(context, path) }
+                // 日期/游戏名/数值被改过时，先撤销旧的游戏同步，避免 self 里留下重复记录
+                syncGameRecord(old, removed = true)
             }
             recordDao.update(record.copy(updatedAt = System.currentTimeMillis()))
             record.id
         }
+        syncGameRecord(if (record.id == 0L) record.copy(id = id) else record)
+        return id
     }
 
     suspend fun deleteRecord(record: CategoryRecord) {
         val fields = fieldDao.getByCategory(record.categoryId)
+        syncGameRecord(record, removed = true)
         cleanupMedia(record.values, fields)
         recordDao.delete(record)
+    }
+
+    /**
+     * 游戏类栏目（栏目名包含「游戏」）的数值记录自动同步到 self · 游戏娱乐：
+     * 按游戏名匹配，没有就自动创建，并把数值写成当天的游玩时长。
+     * 单位含「小时」时换算成分钟。删除记录时同步撤销。
+     */
+    private suspend fun syncGameRecord(record: CategoryRecord, removed: Boolean = false) {
+        val category = categoryDao.getById(record.categoryId) ?: return
+        if (!category.name.contains("游戏")) return
+        val fields = fieldDao.getByCategory(record.categoryId)
+        val nameField = fields.filter { it.fieldType == FieldType.TEXT }.minByOrNull { it.sortOrder } ?: return
+        val gameName = record.values.of(nameField.id)?.text?.trim().orEmpty()
+        if (gameName.isEmpty()) return
+        val numberField = fields.filter { it.fieldType == FieldType.NUMBER }.minByOrNull { it.sortOrder } ?: return
+        val raw = record.values.of(numberField.id)?.number ?: return
+        val minutes = if ((numberField.unit ?: "").contains("小时")) (raw * 60).roundToInt() else raw.roundToInt()
+        if (minutes <= 0) return
+
+        val selfDao = db.selfDao()
+        val game = selfDao.gameByName(gameName) ?: if (removed) {
+            return
+        } else {
+            val newId = selfDao.upsertGame(GameItem(name = gameName))
+            GameItem(id = newId, name = gameName)
+        }
+        val date = DateUtils.startOfDay(record.recordDate)
+        val existing = selfDao.gameRecordOf(game.id, date)
+        if (removed) {
+            if (existing != null && existing.durationMin == minutes) selfDao.deleteGameRecord(existing)
+            return
+        }
+        if (existing != null) {
+            selfDao.upsertGameRecord(existing.copy(durationMin = minutes, note = record.note))
+        } else {
+            selfDao.upsertGameRecord(
+                GameRecord(gameId = game.id, date = date, durationMin = minutes, note = record.note)
+            )
+        }
     }
 
     private fun cleanupMedia(values: FieldValues, fields: List<TemplateField>) {

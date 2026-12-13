@@ -7,6 +7,8 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
@@ -247,5 +249,68 @@ object ImageUtils {
 
     fun clearThumbnailCache(context: Context) {
         runCatching { File(context.cacheDir, "thumbs").deleteRecursively() }
+    }
+
+    /**
+     * 把图表改成白底 PNG 存进导出目录，返回文件。
+     * 图例/折线本身是透明背景，直接存 PNG 在相册里会发黑，所以先铺一层白底。
+     */
+    fun saveChartPng(context: Context, bitmap: Bitmap, name: String): File {
+        val safe = name.replace("[\\\\/:*?\"<>|]".toRegex(), "_")
+        val file = File(ExportDirProvider.get(context), "chart_${System.currentTimeMillis()}_$safe.png")
+        val flattened = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(flattened)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawBitmap(bitmap, 0f, 0f, null)
+        FileOutputStream(file).use { out ->
+            if (!flattened.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                throw IllegalStateException("图片写入失败")
+            }
+        }
+        return file
+    }
+
+    /**
+     * 把本地图片转成 base64 data URL，供「让 AI 分析」直接送进视觉模型。
+     * 采样到 [maxDim] 内并压到 [maxBytes] 以下，失败返回 null（调用方跳过该图）。
+     */
+    fun fileToDataUrl(file: File, maxDim: Int = 1280, maxBytes: Int = 700 * 1024): String? {
+        if (!file.exists() || !file.isFile) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+            val upright = applyExifOrientation(decoded, readOrientation(file))
+            val scale = maxDim.toFloat() / maxOf(upright.width, upright.height)
+            val bitmap = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    upright,
+                    (upright.width * scale).toInt().coerceAtLeast(1),
+                    (upright.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                upright
+            }
+            val out = ByteArrayOutputStream()
+            var quality = 88
+            while (true) {
+                out.reset()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                if (out.size() <= maxBytes || quality <= 40) break
+                quality -= 12
+            }
+            "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull()
     }
 }

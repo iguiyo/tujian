@@ -493,6 +493,14 @@ private val RECOMMENDED_VISION_MODELS = listOf(
     ModelPick("openbmb/MiniCPM-V-2_6-gguf", "ggml-model-Q4_K_M.gguf", "MiniCPM-V 2.6 (视觉·中文)", "8B", "Q4_K_M", "mmproj-model-f16.gguf", ModelSource.MODEL_SCOPE),
     // Qwen2.5-VL 3B：魔搭仓库缺 mmproj，只能在 HuggingFace 系列源上下载
     ModelPick("bartowski/Qwen2.5-VL-3B-Instruct-GGUF", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-VL 3B (视觉推荐)", "3B", "Q4_K_M", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
+    // SmolVLM 500M：最小可用的视觉模型，主模型 + mmproj 约 0.6GB，老手机也能跑
+    ModelPick("ggml-org/SmolVLM-500M-Instruct-GGUF", "SmolVLM-500M-Instruct-Q8_0.gguf", "SmolVLM 500M (视觉·超轻)", "0.5B", "Q8_0", "mmproj-SmolVLM-500M-Instruct-f16.gguf", ModelSource.HF_MIRROR),
+    // SmolVLM2 2.2B：轻量多模态，看图描述、短视频理解都够用
+    ModelPick("ggml-org/SmolVLM2-2.2B-Instruct-GGUF", "SmolVLM2-2.2B-Instruct-Q4_K_M.gguf", "SmolVLM2 2.2B (视觉·轻量)", "2.2B", "Q4_K_M", "mmproj-SmolVLM2-2.2B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
+    // InternVL3 2B：中文与文档/表格截图识别稳定，Q4 主模型约 1.1GB
+    ModelPick("ggml-org/InternVL3-2B-Instruct-GGUF", "InternVL3-2B-Instruct-Q4_K_M.gguf", "InternVL3 2B (视觉·中文)", "2B", "Q4_K_M", "mmproj-InternVL3-2B-Instruct-f16.gguf", ModelSource.HF_MIRROR),
+    // MiniCPM-V 4.0：4B 中文 OCR 强，比 2.6 更小，适合拍书/拍单据
+    ModelPick("openbmb/MiniCPM-V-4-gguf", "ggml-model-Q4_K_M.gguf", "MiniCPM-V 4.0 (视觉·中文OCR)", "4B", "Q4_K_M", "mmproj-model-f16.gguf", ModelSource.HF_MIRROR),
 )
 
 @Composable
@@ -553,9 +561,20 @@ private fun ModelRecommendationPanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(6.dp))
+        var showAllVision by remember { mutableStateOf(false) }
+        val visibleVision = if (showAllVision) RECOMMENDED_VISION_MODELS
+        else RECOMMENDED_VISION_MODELS.take(COMPACT_MODEL_COUNT)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            RECOMMENDED_VISION_MODELS.forEach { pick ->
+            visibleVision.forEach { pick ->
                 RecommendationRow(pick, recommended = false, vision = true) { onPick(pick) }
+            }
+        }
+        if (RECOMMENDED_VISION_MODELS.size > COMPACT_MODEL_COUNT) {
+            TextButton(onClick = { showAllVision = !showAllVision }) {
+                Text(
+                    if (showAllVision) "收起视觉模型"
+                    else "展开全部 ${RECOMMENDED_VISION_MODELS.size} 个视觉模型"
+                )
             }
         }
     }
@@ -613,7 +632,7 @@ private fun RecommendationRow(
 
 private fun paramSizeToEstMb(size: String): Long = when(size) {
     "0.5B" -> 500; "0.6B" -> 600; "1B" -> 900; "1.5B" -> 1300; "1.7B" -> 1500
-    "2B" -> 1900; "2.7B" -> 2200; "3B" -> 2600; "3.8B" -> 3300; "4B" -> 3500
+    "2B" -> 1900; "2.2B" -> 2200; "2.7B" -> 2200; "3B" -> 2600; "3.8B" -> 3300; "4B" -> 3500
     "7B" -> 6000; "8B" -> 7000
     else -> 2000
 }

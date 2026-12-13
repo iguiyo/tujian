@@ -6,6 +6,7 @@ import com.iguiyo.tujian.data.db.AppDatabase
 import com.iguiyo.tujian.data.db.entity.PlanCheckIn
 import com.iguiyo.tujian.data.db.entity.PlanGoal
 import com.iguiyo.tujian.data.model.CycleType
+import com.iguiyo.tujian.data.model.TrackType
 import com.iguiyo.tujian.util.DateUtils
 import com.iguiyo.tujian.util.FileUtils
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +44,10 @@ class PlanRepository(
     val allPlans: Flow<List<PlanGoal>> = planDao.observeAll()
     val allCheckIns: Flow<List<PlanCheckIn>> = checkInDao.observeAll()
 
+    /** 某天范围的打卡：首页/板块页只加载今天，避免长期数据全表刷新造成卡顿 */
+    fun checkInsBetween(from: Long, to: Long): Flow<List<PlanCheckIn>> =
+        checkInDao.observeBetween(from, to)
+
     fun plan(id: Long): Flow<PlanGoal?> = planDao.observeById(id)
 
     suspend fun getPlan(id: Long): PlanGoal? = planDao.getById(id)
@@ -61,6 +66,7 @@ class PlanRepository(
     suspend fun deletePlan(item: PlanGoal) {
         checkInDao.getAllByPlan(item.id).forEach { check ->
             FileUtils.delete(context, check.imagePath)
+            FileUtils.delete(context, check.videoPath)
         }
         checkInDao.deleteByPlan(item.id)
         planDao.delete(item)
@@ -83,28 +89,42 @@ class PlanRepository(
 
     /**
      * 一键快速打卡：当日已达标就拒绝写入。
-     * 每次点击只累加 1 个单位（数值计划如「吃饭 3 次」需要点 3 次），
-     * 而不是直接写满目标值；事务内复查，避免连点产生重复记录。
+     * 每次点击按计划的 stepValue 累加（默认 1，跑步 30 分钟可设 5），
+     * 不足一个步长时按剩余量补齐；事务内复查，避免连点产生重复记录。
      */
     suspend fun quickCheckIn(plan: PlanGoal, date: Long = DateUtils.startOfToday()): Boolean =
         db.withTransaction {
             val sum = checkInDao.getByPlanAndDate(plan.id, date).sumOf { it.value }
-            if (sum >= plan.targetValue) return@withTransaction false
+            val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
+            if (sum >= target) return@withTransaction false
+            val step = (if (plan.stepValue > 0.0) plan.stepValue else 1.0)
+                .coerceAtMost(target - sum)
             checkInDao.insert(
                 PlanCheckIn(
                     planId = plan.id,
                     checkDate = date,
-                    value = 1.0,
+                    value = step,
                     note = "快速打卡"
                 )
             )
             true
         }
 
+    /** 行内一键打卡：布尔当天只记一次，数值每次 +1；返回是否真的写入了一条 */
+    suspend fun fastCheckIn(plan: PlanGoal, date: Long = DateUtils.startOfToday()): Boolean =
+        if (plan.trackType == TrackType.BOOLEAN) {
+            addBooleanCheckInOnce(
+                PlanCheckIn(planId = plan.id, checkDate = date, value = 1.0, note = "快速打卡")
+            )
+        } else {
+            quickCheckIn(plan, date)
+        }
+
     suspend fun updateCheckIn(item: PlanCheckIn) = checkInDao.update(item)
 
     suspend fun deleteCheckIn(item: PlanCheckIn) {
         FileUtils.delete(context, item.imagePath)
+        FileUtils.delete(context, item.videoPath)
         checkInDao.delete(item)
     }
 
@@ -134,7 +154,7 @@ class PlanRepository(
         val counts = checks.groupBy { DateUtils.startOfDay(it.checkDate) }
             .mapValues { it.value.size }
 
-        val target = plan.targetValue
+        val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
         val days = (0 until windowDays).map { offset ->
             val date = DateUtils.addDays(from, offset.toLong())
             val sum = sums[date] ?: 0.0
@@ -166,13 +186,14 @@ class PlanRepository(
 
     /** 连续达标：从今天往前按周期逐日判断，今天未完成不打断连续记录 */
     fun computeStreak(plan: PlanGoal, sums: Map<Long, Double>, today: Long): Int {
+        val target = if (plan.targetValue <= 0.0) 1.0 else plan.targetValue
         var streak = 0
         var cursor = today
         var guard = 0
         while (guard < 3650) {
             guard++
             val sum = sums[cursor] ?: 0.0
-            val achieved = sum >= plan.targetValue
+            val achieved = sum >= target
             if (isExpectedDay(plan, cursor)) {
                 when {
                     achieved -> streak++
@@ -198,7 +219,10 @@ class PlanRepository(
     }
 
     suspend fun clearAllCheckIns() {
-        checkInDao.getAllOnce().forEach { FileUtils.delete(context, it.imagePath) }
+        checkInDao.getAllOnce().forEach {
+            FileUtils.delete(context, it.imagePath)
+            FileUtils.delete(context, it.videoPath)
+        }
         checkInDao.clear()
     }
 

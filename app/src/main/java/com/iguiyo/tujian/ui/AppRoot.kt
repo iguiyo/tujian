@@ -84,8 +84,29 @@ import com.iguiyo.tujian.ui.theme.themeBackground
 
 private data class TabItem(val route: String, val label: String, val icon: ImageVector)
 
+/**
+ * 导航冷却：Tab 切换有过渡动画，动画期间点击会落到旧界面上（例如刚点「图鉴」又点到 self 的模块卡）。
+ * 切换后 350ms 内忽略内容点击，同时 400ms 内的重复 Tab 点击只生效一次。
+ */
+object NavGuard {
+    @Volatile private var lastTabSwitchAt = 0L
+    @Volatile private var lastTabClickAt = 0L
+
+    fun shouldHandleTabClick(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastTabClickAt < 400L) return false
+        lastTabClickAt = now
+        lastTabSwitchAt = now
+        return true
+    }
+
+    fun allowContentClick(): Boolean =
+        android.os.SystemClock.elapsedRealtime() - lastTabSwitchAt > 350L
+}
+
 /** 统一切换到底部 Tab 路由，保证与底栏点击一致，避免返回栈错乱 */
 fun NavHostController.navigateToTab(route: String) {
+    if (!NavGuard.shouldHandleTabClick()) return
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
@@ -154,16 +175,20 @@ fun AppRoot() {
                 composable(Routes.AI) { AiHomeScreen(navController) }
                 composable(Routes.SETTINGS) { SettingsScreen(navController) }
 
-                // self 二级模块
-                composable(Routes.SELF_PLAN) {
-                    PlanScreen(navController, onBack = { navController.popBackStack() })
-                }
+                // self 二级模块（「今日计划」已是 self 首页，不再有独立计划页）
                 composable(Routes.SELF_FITNESS) { FitnessScreen(navController) }
                 composable(Routes.SELF_DIET) { DietScreen(navController) }
                 composable(Routes.SELF_DEV) { DevScreen(navController) }
                 composable(Routes.SELF_MEDIA) { MediaScreen(navController) }
                 composable(Routes.SELF_GAME) { GameScreen(navController) }
                 composable(Routes.SELF_CONSULT) { ConsultScreen(navController) }
+                composable(
+                    route = Routes.SELF_MODULE,
+                    arguments = listOf(navArgument("moduleKey") { type = NavType.StringType })
+                ) { entry ->
+                    val moduleKey = entry.arguments?.getString("moduleKey") ?: "plan"
+                    SelfModuleScreen(navController, moduleKey)
+                }
 
                 composable(Routes.GALLERY_DETAIL) { entry ->
                     val categoryId = entry.arguments?.getString("categoryId")?.toLongOrNull() ?: 0L
