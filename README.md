@@ -21,13 +21,18 @@
 
 ## 下载安装
 
-前往 **[v1.1.10 Release](https://github.com/iguiyo/tujian/releases/tag/v1.1.10)** 下载与设备架构匹配的安装包：
+前往 **[v1.1.11 Release](https://github.com/iguiyo/tujian/releases/tag/v1.1.11)** 下载与设备架构匹配的安装包：
 
-- `tujian-v1.1.10-arm64-v8a.apk`：推荐，适用于绝大多数现代 Android 设备
-- `tujian-v1.1.10-armeabi-v7a.apk`：适用于旧的 32 位设备
+- `tujian-v1.1.11-arm64-v8a.apk`：推荐，适用于绝大多数现代 Android 设备
+- `tujian-v1.1.11-armeabi-v7a.apk`：适用于旧的 32 位设备
 - 系统要求：Android 8.0（API 26）及以上
 
-v1.1.10 使用正式证书签名。如果之前安装过其他证书签名的版本，需要先卸载旧版再安装。
+v1.1.11 使用正式证书签名。如果之前安装过其他证书签名的版本，需要先卸载旧版再安装。
+
+## v1.1.11 更新要点
+
+- **底部 Tab 切换改为瞬时**：NavHost 显式指定四个无动画转场，去掉 navigation-compose 默认约 300ms 的淡入淡出，不再出现上一板块残影与掉帧感
+- **点击冷却同步收紧**：切换后的内容点击冷却从 350ms 缩短到 100ms，400ms 的重复 Tab 去抖保留，切换后可以立刻点进页面内容
 
 ## v1.1.10 更新要点
 
@@ -116,8 +121,8 @@ Release 构建会额外启用 R8、资源压缩与原生库压缩；原生构建
 
 产物位于 `app/build/outputs/apk/release/`，发布时重命名为：
 
-- `app-arm64-v8a-release.apk` → `tujian-v1.1.8-arm64-v8a.apk`
-- `app-armeabi-v7a-release.apk` → `tujian-v1.1.8-armeabi-v7a.apk`
+- `app-arm64-v8a-release.apk` → `tujian-v1.1.11-arm64-v8a.apk`
+- `app-armeabi-v7a-release.apk` → `tujian-v1.1.11-armeabi-v7a.apk`
 
 ### 发布签名
 

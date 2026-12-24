@@ -1,5 +1,7 @@
 package com.iguiyo.tujian.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -85,8 +87,8 @@ import com.iguiyo.tujian.ui.theme.themeBackground
 private data class TabItem(val route: String, val label: String, val icon: ImageVector)
 
 /**
- * 导航冷却：Tab 切换有过渡动画，动画期间点击会落到旧界面上（例如刚点「图鉴」又点到 self 的模块卡）。
- * 切换后 350ms 内忽略内容点击，同时 400ms 内的重复 Tab 点击只生效一次。
+ * 导航冷却：Tab 切换瞬间完成，但仍有极短的一帧同步窗口，期间的点击可能落到旧界面上。
+ * 切换后 100ms 内忽略内容点击，同时 400ms 内的重复 Tab 点击只生效一次。
  */
 object NavGuard {
     @Volatile private var lastTabSwitchAt = 0L
@@ -101,7 +103,7 @@ object NavGuard {
     }
 
     fun allowContentClick(): Boolean =
-        android.os.SystemClock.elapsedRealtime() - lastTabSwitchAt > 350L
+        android.os.SystemClock.elapsedRealtime() - lastTabSwitchAt > 100L
 }
 
 /** 统一切换到底部 Tab 路由，保证与底栏点击一致，避免返回栈错乱 */
@@ -168,7 +170,12 @@ fun AppRoot() {
             NavHost(
                 navController = navController,
                 startDestination = Routes.GALLERY,
-                modifier = Modifier.padding(padding)
+                modifier = Modifier.padding(padding),
+                // 底部 Tab 切换不要淡入淡出：默认转场约 300ms，两页同帧渲染会留下残影
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None }
             ) {
                 composable(Routes.GALLERY) { GalleryScreen(navController) }
                 composable(Routes.SELF) { SelfHomeScreen(navController) }

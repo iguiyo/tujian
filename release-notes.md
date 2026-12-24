@@ -1,3 +1,17 @@
+## v1.1.11
+
+### 导航
+- 底部 Tab（图鉴 / self / AI / 设置）切换改为瞬时完成：NavHost 显式指定 `enterTransition` / `exitTransition` / `popEnterTransition` / `popExitTransition` 为 `None`，去掉默认约 300ms 的淡入淡出，不再出现上一板块残影和两页同帧渲染的掉帧感
+- 切换后的内容点击冷却由 350ms 缩短到 100ms，与无动画的切换节奏对齐；400ms 内重复点击同一个 Tab 仍然只生效一次
+
+### 发布说明
+- `tujian-v1.1.11-arm64-v8a.apk`：推荐
+- `tujian-v1.1.11-armeabi-v7a.apk`：旧 32 位设备
+- 使用正式证书签名；如果之前安装过其它证书签名的版本，需要先卸载旧版
+- 设备要求：Android 8.0+（API 26+）
+
+---
+
 ## v1.1.10
 
 ### 自媒体视频数据
